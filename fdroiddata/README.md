@@ -88,7 +88,8 @@ glab api -X POST /projects/fdroid%2Ffdroiddata/merge_requests/<iid>/pipelines
 
 - `fdroid build io.github.mbanucu.freebuffnative:1` reproduces the build locally.
 - Bump `Builds`, `CurrentVersion` and `CurrentVersionCode` in the YAML together
-  with the next `android-v*` tag; that is the whole update.
+  with the next `android-v*` tag, and replace `Builds.commit` with that tag's
+  commit hash; that is the whole update.
 
 ## Before clicking submit
 
@@ -96,5 +97,8 @@ glab api -X POST /projects/fdroid%2Ffdroiddata/merge_requests/<iid>/pipelines
   `Builds` entry, and the changelog file must exist for that versionCode.
 - The tag must exist on GitHub and point at a commit that builds. `android-v0.1.0`
   is that tag; check `git ls-remote --tags` before submitting.
+- `Builds.commit` must be that tag's full 40-character commit hash, not the tag
+  name: fdroiddata records the tree it reviewed, and a tag can move afterwards.
+  `bash test/android-test.sh` rejects a tag there.
 - `bash test/android-test.sh` verifies the metadata fields that can be checked
   locally.

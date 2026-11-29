@@ -274,8 +274,16 @@ if code is not None:
 if version is not None:
     check("versionName: " + version in fdroid,
           "the metadata builds versionName " + version)
-    check("commit: android-v" + version in fdroid,
-          "the metadata points at the app tag", "commit: android-v" + version)
+
+# fdroiddata records a build by the tree it was reviewed at. A tag can be moved
+# after review, so the metadata has to name the commit itself.
+commits = re.findall(r"^[ \t]+commit:[ \t]*(\S+)[ \t]*$", fdroid, re.MULTILINE)
+check(len(commits) > 0, "the metadata pins a commit", "no commit: line found")
+for commit in commits:
+    check(re.fullmatch(r"[0-9a-f]{40}", commit) is not None,
+          "Builds.commit is a full commit hash, not a tag",
+          "commit: " + commit + " does not match ^[0-9a-f]{40}$; fdroiddata "
+          "expects a hash because a tag can move, a hash cannot")
 
 # --- fastlane ----------------------------------------------------------------
 
