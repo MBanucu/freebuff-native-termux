@@ -44,9 +44,12 @@ API_LEVEL="35"
 DEVICE_ABI="x86_64"
 # The deb's postinst downloads freebuff (~51 MB compressed, 137 MB unpacked)
 # through the emulator's slirp network. 720 s was not enough on run
-# 46295210601 (it ended as a follow-up); this is the budget for the whole
-# install, not a hang detector.
-NATIVE_TIMEOUT_DEFAULT=1800
+# 46295210601, and 1800 s outlived the job's 30-minute limit on run
+# 46296957999 without producing a line of output. Until the install itself is
+# understood, this budget has to leave room for the build, boot and UI suite in
+# the same job: a timeout is then recorded as a follow-up instead of killing
+# the job. The device-side log below says where it stopped.
+NATIVE_TIMEOUT_DEFAULT=600
 
 APK_DEFAULT="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
 TEST_APK_DEFAULT="$ROOT/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
@@ -379,6 +382,13 @@ install_native() {
         "LD_LIBRARY_PATH=$TERMUX_PREFIX/lib"
         "$TERMUX_PREFIX/bin/bash" "$TERMUX_HOME/ci-termux-native-install.sh")
 
+    # The device writes the same output to this file. `adb exec-in` produced
+    # nothing before the host timeout killed it on run 46296957999, so the host
+    # pipe alone cannot say where a hung install stopped.
+    local remote_log="$TERMUX_HOME/ci-native-install.log"
+    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" rm -f "$remote_log" \
+        >/dev/null 2>&1 || true
+
     log "installing freebuff-native in Termux (budget ${NATIVE_TIMEOUT}s)"
     local status
     set +e
@@ -386,6 +396,16 @@ install_native() {
         2>&1 | tee "$OUT/native-install.txt"
     status=${PIPESTATUS[0]}
     set -e
+
+    # Prefer the device copy when the stream was empty or cut short.
+    if adb -s "$SERIAL" exec-out run-as "$TERMUX_PACKAGE" cat "$remote_log" \
+            > "$OUT/native-install.remote.txt" 2>/dev/null; then
+        if [ -s "$OUT/native-install.remote.txt" ]; then
+            mv "$OUT/native-install.remote.txt" "$OUT/native-install.txt"
+        else
+            rm -f "$OUT/native-install.remote.txt"
+        fi
+    fi
 
     case $status in
         0)

@@ -15,6 +15,15 @@
 
 set -euo pipefail
 
+# Keep a copy on the device: the host reads the streamed output, but a run that
+# is killed by the job timeout never delivers it (run 46296957999 arrived with
+# an empty native-install.txt). Every stage below is echoed before it runs, so
+# this file names the step that hung.
+if [ -z "${CI_NATIVE_LOG_ACTIVE:-}" ]; then
+    export CI_NATIVE_LOG_ACTIVE=1
+    exec > >(tee -a "$HOME/ci-native-install.log") 2>&1
+fi
+
 PREFIX=${PREFIX:-/data/data/com.termux/files/usr}
 HOME=${HOME:-/data/data/com.termux/files/home}
 export PREFIX HOME
