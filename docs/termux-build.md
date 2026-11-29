@@ -190,7 +190,12 @@ of the build log. Nothing else is suppressed.
   account, which is why this is a second registration on the same phone rather
   than a shared runner. The job fails closed: a broken SDK makes the documented
   script exit non-zero.
-- A real `fdroid build` on the 9.5.2 / 9.9.2 pair. The wrapper, the catalog
-  `buildTools = "36.0.0"` and `prebuild` are in place and the CI job builds on a
-  runner that only has `build-tools;36.0.0`, but F-Droid's own builder has not
-  run the listing yet.
+- ~~A real `fdroid build` on the 9.5.2 / 9.9.2 pair.~~ Verified locally on
+  2026-11-29 with fdroidserver 2.4.6: the recipe's `prebuild` installed
+  `platforms;android-35` and `build-tools;36.0.0` into an empty SDK, Gradle
+  9.9.2 and AGP 9.5.2 built `assembleRelease`, and three runs produced the same
+  APK sha256 (`717927589eda50ec4faacf632a3c95bc51ab6ff34e25b5455cf6a18b28c5c205`).
+  See [fdroid-verification.md](fdroid-verification.md). Only F-Droid's
+  buildserver can confirm its own image, the signing and the listing review; a
+  stock fdroidserver 2.4.6 `gradlew-fdroid` does not know Gradle 9.9.2, so the
+  image must carry the newer standalone wrapper.

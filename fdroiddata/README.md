@@ -58,9 +58,19 @@ this.
 
 ## State
 
-The merge request is open and everything passes: `git redirect`, `checkupdates`,
-`fdroid lint`, `fdroid rewritemeta`, `tools check scripts`, `schema validation`,
-`check source code`, `fdroid build`, `check apk`. It waits on review.
+The first merge request,
+[!58019](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58019), passed its
+pipeline (`git redirect`, `checkupdates`, `fdroid lint`, `fdroid rewritemeta`,
+`tools check scripts`, `schema validation`, `check source code`, `fdroid build`,
+`check apk`) but was closed on 2026-11-19 without merging. It needs to be
+resubmitted after the next `android-v*` release, with a fresh build entry for
+that tag.
+
+Before resubmitting, the app's toolchain was checked against a local
+`fdroid build`: AGP 9.5.2, Gradle 9.9.2 and Build Tools 36.0.0 built
+reproducibly from a clean SDK. See
+[../docs/fdroid-verification.md](../docs/fdroid-verification.md). The F-Droid
+buildserver VM and the review are still unverified.
 
 ## What fdroiddata's CI insists on
 
