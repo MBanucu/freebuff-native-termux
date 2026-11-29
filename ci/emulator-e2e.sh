@@ -290,9 +290,14 @@ provision_termux() {
     start_termux
 
     log "enabling allow-external-apps in Termux"
-    printf 'allow-external-apps=true\n' \
-        | adb -s "$SERIAL" exec-in run-as "$TERMUX_PACKAGE" sh -c \
-            "mkdir -p $TERMUX_HOME/.termux && cat > $TERMUX_HOME/.termux/termux.properties" \
+    # Write through push_termux_file, not `exec-in run-as sh -c "mkdir -p …
+    # && cat > …"`: adb joins the argv into one command string for the device
+    # shell, so `sh -c` only received `mkdir`, the redirect ran outside
+    # `run-as`, and `exec-in` still returned 0. The file kept Termux's default
+    # template and only the read-back noticed (run 46293965711).
+    printf 'allow-external-apps=true\n' > "$OUT/termux.properties"
+    push_termux_file "$OUT/termux.properties" \
+        "$TERMUX_HOME/.termux/termux.properties" \
         || die "could not write Termux's termux.properties"
     adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" cat \
         "$TERMUX_HOME/.termux/termux.properties" \
