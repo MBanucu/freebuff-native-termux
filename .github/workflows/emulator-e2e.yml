@@ -96,8 +96,11 @@ jobs:
       # A missing emulator, a missing Termux, a failed install or a failed
       # instrumentation run must leave the logs, instrumentation output and
       # screenshots inspectable.
-      - name: Upload instrumentation output and screenshots on failure
-        if: failure()
+      # Always, not only on failure: native-check.txt is the record of whether
+      # the x86_64 install passed or is a follow-up, and native-install.txt is
+      # the only place a timeout shows where it stopped.
+      - name: Upload the emulator evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: emulator-e2e-${{ github.run_id }}

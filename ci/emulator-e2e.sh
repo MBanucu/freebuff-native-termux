@@ -42,7 +42,11 @@ TERMUX_HOME="/data/data/com.termux/files/home"
 
 API_LEVEL="35"
 DEVICE_ABI="x86_64"
-NATIVE_TIMEOUT_DEFAULT=720
+# The deb's postinst downloads freebuff (~51 MB compressed, 137 MB unpacked)
+# through the emulator's slirp network. 720 s was not enough on run
+# 46295210601 (it ended as a follow-up); this is the budget for the whole
+# install, not a hang detector.
+NATIVE_TIMEOUT_DEFAULT=1800
 
 APK_DEFAULT="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
 TEST_APK_DEFAULT="$ROOT/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
