@@ -255,17 +255,33 @@ start_termux() {
 }
 
 push_termux_file() { # local remote
-    local local_file=$1 remote=$2 expected actual
+    local local_file=$1 remote=$2 expected actual raw staging
+    staging="/data/local/tmp/emulator-e2e-$(basename "$remote")"
     expected=$(sha256_file "$local_file") || die "cannot hash $local_file"
-    adb -s "$SERIAL" exec-in run-as "$TERMUX_PACKAGE" sh -c "cat > $remote" \
-        < "$local_file" \
-        || die "could not copy $local_file to Termux:$remote"
-    if ! actual=$(adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" \
+
+    # `adb shell` (and exec-in) join their argv into one command string for the
+    # device shell, so the `>` in `sh -c "cat > $remote"` was consumed by the
+    # shell user, not by `run-as`, and the file was never created (run
+    # 46294551110). Push the bytes with the sync service instead, then let
+    # `run-as ... cp` place them with the app's uid; no shell metacharacters.
+    adb -s "$SERIAL" push "$local_file" "$staging" >/dev/null 2>&1 \
+        || die "could not push $local_file to $staging"
+    # The app uid reads the staging file through `run-as`.
+    adb -s "$SERIAL" shell chmod 644 "$staging" \
+        || die "could not make $staging readable"
+    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" mkdir -p "$(dirname "$remote")" \
+        || { adb -s "$SERIAL" shell rm -f "$staging" >/dev/null 2>&1 || true; \
+             die "could not create $(dirname "$remote")"; }
+    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" cp "$staging" "$remote" \
+        || { adb -s "$SERIAL" shell rm -f "$staging" >/dev/null 2>&1 || true; \
+             die "could not copy $local_file to Termux:$remote"; }
+    adb -s "$SERIAL" shell rm -f "$staging" >/dev/null 2>&1 || true
+
+    raw=$(adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" \
             /system/bin/env "LD_LIBRARY_PATH=$TERMUX_PREFIX/lib" \
-            "$TERMUX_PREFIX/bin/sha256sum" "$remote" \
-            | awk '{print $1}' | tr -d '\r'); then
-        die "could not hash Termux:$remote"
-    fi
+            "$TERMUX_PREFIX/bin/sha256sum" "$remote") \
+        || die "could not hash Termux:$remote"
+    actual=$(printf '%s\n' "$raw" | awk '{print $1}' | tr -d '\r')
     [ "$actual" = "$expected" ] \
         || die "Termux:$remote sha256 is '${actual:-missing}', expected $expected"
 }
@@ -290,11 +306,6 @@ provision_termux() {
     start_termux
 
     log "enabling allow-external-apps in Termux"
-    # Write through push_termux_file, not `exec-in run-as sh -c "mkdir -p …
-    # && cat > …"`: adb joins the argv into one command string for the device
-    # shell, so `sh -c` only received `mkdir`, the redirect ran outside
-    # `run-as`, and `exec-in` still returned 0. The file kept Termux's default
-    # template and only the read-back noticed (run 46293965711).
     printf 'allow-external-apps=true\n' > "$OUT/termux.properties"
     push_termux_file "$OUT/termux.properties" \
         "$TERMUX_HOME/.termux/termux.properties" \
