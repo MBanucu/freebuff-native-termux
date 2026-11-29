@@ -28,9 +28,28 @@ never a rebuilt `.deb`.
 
 The signing key lives only in the `APT_GPG_PRIVATE_KEY` secret. Losing it means a
 new key and a new `freebuff-repo` release, so it should be backed up somewhere
-the maintainer controls. The job refuses to deploy when the secret's fingerprint
-is not the key in `packaging/termux/repo/freebuff.gpg` — that pair drifting would
-break every client's `apt update` while the deploy still reported success.
+the maintainer controls.
+
+`packaging/termux/repo/check-signing-key.sh` runs in the publish job right after
+the secret is imported and before anything is uploaded. It compares the primary
+fingerprint of the imported secret with the key in
+`packaging/termux/repo/freebuff.gpg`, and the full fingerprint set, so armor and
+comment differences in the file do not matter but a missing subkey does. A
+mismatch fails the job with both fingerprints named and stops the deploy: the
+secret would sign while `freebuff-repo` installs the committed key, so every
+client's `apt update` would fail with `NO_PUBKEY` even though the deploy reported
+success.
+
+When that check fails, either restore the secret that matches the committed key,
+or, if the rotation is intended, re-export the new public key over
+`packaging/termux/repo/freebuff.gpg`:
+
+    gpg --export --armor <new fingerprint> > packaging/termux/repo/freebuff.gpg
+
+and release a new `freebuff-repo` version, because installed clients keep the old
+key until the package replaces it. `test/signing-key-test.sh` covers the
+matching and rotated cases with throwaway keys on every pull request, without
+reading the real secret.
 
 ## TUR
 
