@@ -111,10 +111,13 @@ jobs:
             fi
           done
 
-      - name: Sign and index
+      # The secret is the only copy of the signing key: import it before the
+      # check below, which compares what actually signs with what clients get.
+      - name: Import the signing key
         env:
           APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
         run: |
+          set -euo pipefail
           if [ -z "$APT_GPG_PRIVATE_KEY" ]; then
             echo "::error::APT_GPG_PRIVATE_KEY is not set"
             exit 1
@@ -124,24 +127,22 @@ jobs:
           key=$(gpg --batch --list-secret-keys --with-colons |
                 awk -F: '/^sec:/ {print $5; exit}')
           test -n "$key"
+          echo "APT_GPG_KEY=$key" >>"$GITHUB_ENV"
 
-          # The key that signs and the key freebuff-repo installs as trusted must
-          # be the same one. Otherwise the deploy succeeds and every client fails
-          # with NO_PUBKEY, and reinstalling the package does not help because it
-          # ships the committed key.
-          fingerprint=$(gpg --batch --with-colons --list-secret-keys "$key" |
-                        awk -F: '/^fpr:/ {print $10; exit}')
-          shipped=packaging/termux/repo/freebuff.gpg
-          if ! gpg --batch --with-colons --show-keys "$shipped" 2>/dev/null |
-               awk -F: '/^fpr:/ {print $10}' | grep -qx "$fingerprint"; then
-            echo "::error::APT_GPG_PRIVATE_KEY ($fingerprint) is not the key in $shipped"
-            echo "Every signature would fail to verify on a client. Re-export the"
-            echo "signing key over $shipped, or restore the matching secret."
-            exit 1
-          fi
-          echo "signing with $fingerprint, the key $shipped ships"
+      # The key that signs and the key freebuff-repo installs as trusted must
+      # be the same one. Otherwise the deploy succeeds and every client fails
+      # with NO_PUBKEY, and reinstalling the package does not help because it
+      # ships the committed key. Runs before the repository is signed and
+      # before any Pages upload.
+      - name: APT_GPG_PRIVATE_KEY is the published key
+        run: >-
+          bash packaging/termux/repo/check-signing-key.sh
+          packaging/termux/repo/freebuff.gpg "$APT_GPG_KEY"
 
-          bash packaging/termux/repo/build-repo.sh dist public "$key"
+      - name: Sign and index
+        run: |
+          set -euo pipefail
+          bash packaging/termux/repo/build-repo.sh dist public "$APT_GPG_KEY"
           cp dist/freebuff-repo_*_all.deb public/freebuff-repo_all.deb
           cp packaging/termux/repo/index.html public/index.html
           cp packaging/termux/repo/install.sh public/install.sh

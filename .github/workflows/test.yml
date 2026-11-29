@@ -60,6 +60,15 @@ jobs:
       - name: Repository tests
         run: bash test/repo-test.sh
 
+      # Throwaway GPG keys in a temporary GNUPGHOME; the real secret is never
+      # read, so fork pull requests run this too.
+      - name: Signing key check tests
+        run: |
+          if ! command -v gpg >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y gnupg
+          fi
+          bash test/signing-key-test.sh
+
       - name: TUR recipe tests
         run: bash test/tur-test.sh
 
