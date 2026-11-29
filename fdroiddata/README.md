@@ -40,7 +40,8 @@ shows the download budget, asks for consent, and hands one command to Termux
 through RUN_COMMAND; it then reports the installer's own `--check` output.
 
 - Source: https://github.com/MBanucu/freebuff-native-termux (MIT), subdir `android`
-- Build: `gradle`, wrapper 8.9, AGP 8.7.3, compileSdk 35, minSdk 24
+- Build: `gradle`, wrapper 9.9.2, AGP 9.5.2, build-tools 36.0.0, compileSdk 35,
+  minSdk 24
 - No dependencies in the APK (AndroidX/UI Automator are androidTest only)
 - No INTERNET permission: Termux performs the download the app describes
 - The app has a `fastlane/` directory inside `android/` with title, descriptions,

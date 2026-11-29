@@ -40,7 +40,7 @@ tagged release and the `fdroiddata` merge request.
 
 ## Build
 
-Versions live in `gradle/libs.versions.toml` (AGP 8.7.3, Gradle wrapper 8.9,
+Versions live in `gradle/libs.versions.toml` (AGP 9.5.2, Gradle wrapper 9.9.2,
 compileSdk 35). On Termux, the wrapper resolves the SDK and the bionic aapt2:
 
 ```bash
@@ -113,7 +113,7 @@ android/
 ├── app/src/main/res/…                   strings, theme, vector icon
 ├── fastlane/metadata/android/en-US/     F-Droid listing text and changelog
 ├── gradle/libs.versions.toml            the only place AGP/SDK/version/test deps live
-├── gradle/wrapper/                      Gradle 8.9 wrapper, pinned by sha256
+├── gradle/wrapper/                      Gradle 9.9.2 wrapper, pinned by sha256
 ├── local.properties.example             SDK location template (local.properties is gitignored)
 └── app/build.gradle.kts                 reads the catalog, no runtime deps
 ```

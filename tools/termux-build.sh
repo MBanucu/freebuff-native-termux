@@ -45,7 +45,7 @@ fi
 
 [[ -d "$sdk" ]] || die "ANDROID_HOME points at '$sdk', which is not a directory"
 [[ -d "$sdk/platforms" ]] || die "'$sdk' has no platforms/ directory; install a platform with: sdkmanager 'platforms;android-35'"
-[[ -d "$sdk/build-tools" ]] || die "'$sdk' has no build-tools/ directory; install build tools with: sdkmanager 'build-tools;35.0.0'"
+[[ -d "$sdk/build-tools" ]] || die "'$sdk' has no build-tools/ directory; install build tools with: sdkmanager 'build-tools;36.0.0'"
 
 export ANDROID_HOME=$sdk
 export ANDROID_SDK_ROOT=$sdk

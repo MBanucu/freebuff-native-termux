@@ -60,47 +60,75 @@ For an IDE or a local file, copy `android/local.properties.example` to
 
 ## Requirements
 
-- JDK 21 (Termux's `openjdk-21`); the app targets Java 17 bytecode.
-- Android SDK with `platforms/android-35` and `build-tools/35.0.0` (the wrapper
-  and CI use the same levels).
+- JDK 17 or newer (Termux's `openjdk-21`); the app targets Java 17 bytecode and
+  AGP 9.5 needs 17 as its floor.
+- Android SDK with `platforms/android-35` and `build-tools/36.0.0` (the wrapper
+  and CI use the same levels; 36.0.0 is AGP 9.5's floor).
 - Network on the first run, or an already populated `~/.gradle` cache for
   `--offline`.
 
-## Toolchain decision: stay on AGP 8.7.3 / Gradle 8.9
+## Toolchain: AGP 9.5.2 / Gradle 9.9.2
 
-The issue allowed moving to AGP 9.5.2 / Gradle 9.9.2. That upgrade is
-**deferred**, deliberately:
+The wrapper is Gradle 9.9.2 and the catalog pins AGP 9.5.2, the same pair the
+sibling Android projects use. AGP 9.5 requires Gradle 9.6 or newer, JDK 17 or
+newer and SDK Build Tools 36.0.0; `compileSdk` stays at 35.
 
-- A scratch copy was tried offline on 2026-11-24: AGP 9.5.2 on the cached
-  Gradle 9.9.2 distribution produced `BUILD SUCCESSFUL in 1m 16s` with
-  `compileSdk 35`, so the phone can run it. But it also needs SDK Build Tools
-  36.0.0, and F-Droid's buildserver availability has not been verified. Changing
-  the app metadata without that verification risks the listing.
-- AGP 9.5.2 emits `Configuration.setVisible`/Gradle-10 deprecation warnings;
-  the current 8.7.3 line builds with none.
-- AGP 9 also changes the plugin/Kotlin baseline. The app is dependency-free
-  Java, so the upgrade buys nothing here.
-- The 8.9 wrapper distribution is cached on this phone, so offline builds work
-  today; the 8.9 wrapper checksum below is verified.
+The 8.7.3 / 8.9 line was kept until two things were verified. Both are settled:
 
-The alternative remains a single follow-up: bump `agp` in
-`android/gradle/libs.versions.toml`, the wrapper URL/checksum, and the fdroiddata
-merge-request text together, after a successful `fdroid build` with Build Tools
-36.0.0.
+- **Build Tools 36.0.0** has been in F-Droid's SDK transparency log since
+  2025-03-13 (36.1.0 followed on 2025-09-17, 37.0.0 on 2026-02-27). 34
+  fdroiddata recipes already install it, and fdroiddata's `check apk` job
+  installs it too, so an `assembleRelease` with AGP 9.5 is not reaching for an
+  unvetted SDK component.
+- **Gradle 9.9.2** is in the Gradle transparency log since 2026-11-20.
+  fdroiddata does not pin a Gradle/AGP pair of its own: the recipe supplies
+  `android/gradle/wrapper`, and the wrapper checksum below is what pins the
+  distribution. The recipe also installs both SDK components explicitly before
+  the build:
+
+  ```yaml
+      prebuild:
+        - sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
+  ```
+
+  so the build does not depend on whatever an image happens to ship.
+
+A scratch copy on this phone ran the pair offline on 2026-11-24 with
+`compileSdk 35` and Build Tools 36.0.0 (`BUILD SUCCESSFUL in 1m 16s`). This tree
+was verified on 2026-11-29 in a Linux sandbox with JDK 17, platform 35 and
+build-tools 36.0.0: `assembleDebug`, `assembleDebugAndroidTest` and `lintDebug`
+pass, with no project-owned Gradle 10 or 11 deprecation warnings.
+
+`android.builtInKotlin=false` in `android/gradle.properties` keeps the upgrade
+to the toolchain only. AGP 9 otherwise wires its built-in Kotlin support into
+every variant: it adds about 636 KB of Kotlin runtime to an APK that contains no
+Kotlin, and it changes the androidTest classpath. With the flag off the APK's
+dex files contain no `kotlin` package.
+
+The wrapper downloads Gradle 9.9.2 once; after that `--offline` builds work from
+the Gradle user home. Two clean `assembleRelease` runs of the same tree are
+byte-identical (sha256
+`717927589eda50ec4faacf632a3c95bc51ab6ff34e25b5455cf6a18b28c5c205` for
+`app-release-unsigned.apk`).
 
 ## Wrapper integrity
 
 `android/gradle/wrapper/gradle-wrapper.properties` now pins:
 
 ```
-distributionUrl=https\://services.gradle.org/distributions/gradle-8.9-bin.zip
-distributionSha256Sum=d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.2-bin.zip
+distributionSha256Sum=971fcd7150ca4ba04852c0b2ca0d2d0ab9468e14b03473eab19528809914c76b
 ```
 
 That is the checksum published at
-<https://services.gradle.org/distributions/gradle-8.9-bin.zip.sha256> and it was
-re-computed locally against the downloaded archive. CI runs
-`gradle/actions/wrapper-validation@v4`, and `setup-gradle` has no
+<https://services.gradle.org/distributions/gradle-9.9.2-bin.zip.sha256>, and the
+wrapper refuses a distribution that does not match. The JAR is the one
+`gradle wrapper --gradle-version 9.9.2 --distribution-type bin` writes under
+9.9.2 (SHA-256
+`621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8`); the
+`gradlew` launchers are unchanged because they only locate the JAR.
+
+CI runs `gradle/actions/wrapper-validation@v4`, and `setup-gradle` has no
 `gradle-version` input, so it uses the committed wrapper rather than a
 hard-coded version.
 
@@ -131,7 +159,8 @@ cd android
 
 `org.gradle.configuration-cache=true` is enabled in `android/gradle.properties`.
 
-Measured on this phone (Termux aarch64, Android 15, JDK 21):
+Measured on this phone for the 8.7.3 / 8.9 line (Termux aarch64, Android 15,
+JDK 21):
 
 | run | command | result |
 | --- | --- | --- |
@@ -140,11 +169,16 @@ Measured on this phone (Termux aarch64, Android 15, JDK 21):
 
 The first full compile on this host (no `build/` output either) took 44s.
 
-`--warning-mode all` reports no project-owned Gradle 10 deprecations. The one
-warning is AGP's own `android.aapt2FromMavenOverride is experimental`, which is
+`--warning-mode all` reports no project-owned Gradle 10 or Gradle 11
+deprecations on the 9.5.2 / 9.9.2 line. On the 8.7.3 / 8.9 line the only
+warning was AGP's own `android.aapt2FromMavenOverride is experimental`, which is
 the documented Termux workaround and is owned by the user-level
 `~/.gradle/gradle.properties` (or by the script's `-P` flag), not by this
-project.
+project. AGP 9.5 also announces `android.builtInKotlin=false` as deprecated
+(it goes away in AGP 10); both notices share AGP's
+`UNSUPPORTED_PROJECT_OPTION_USE` category, and
+`android.sync.suppressAgpWarnings` in `android/gradle.properties` keeps them out
+of the build log. Nothing else is suppressed.
 
 ## What is still missing
 
@@ -156,5 +190,7 @@ project.
   account, which is why this is a second registration on the same phone rather
   than a shared runner. The job fails closed: a broken SDK makes the documented
   script exit non-zero.
-- The AGP 9.5 / Gradle 9.9.2 evaluation, pending a verified F-Droid build with
-  Build Tools 36.0.0.
+- A real `fdroid build` on the 9.5.2 / 9.9.2 pair. The wrapper, the catalog
+  `buildTools = "36.0.0"` and `prebuild` are in place and the CI job builds on a
+  runner that only has `build-tools;36.0.0`, but F-Droid's own builder has not
+  run the listing yet.
