@@ -415,6 +415,16 @@ install_native() {
             NATIVE_REASON="freebuff-native --check exited 0"
             log "freebuff-native is installed and --check passed"
             ;;
+        3)
+            # The install reached the wrapper and the binary does not run on this
+            # ABI. That is a known, recorded blocker (see native-install.txt),
+            # not a pass and not a flake.
+            NATIVE_READY=0
+            NATIVE_REASON=$(sed -n 's/^NATIVE INSTALL BLOCKED: //p' \
+                "$OUT/native-install.txt" | tail -n 1)
+            NATIVE_REASON=${NATIVE_REASON:-the x86_64 install reported a blocker}
+            log "NATIVE CHECK: FOLLOW-UP -- $NATIVE_REASON"
+            ;;
         124)
             NATIVE_READY=0
             NATIVE_REASON="the x86_64 install exceeded its ${NATIVE_TIMEOUT}s budget"
