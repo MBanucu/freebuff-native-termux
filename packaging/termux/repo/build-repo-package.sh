@@ -7,8 +7,10 @@
 #
 # Environment:
 #   FREEBUFF_REPO_URL      repository root URL (default: GitHub Pages)
-#   FREEBUFF_REPO_VERSION  package version (default: 1.0.0; the apt-repo
-#                          workflow passes the released tag)
+#   FREEBUFF_REPO_VERSION  package version (default: 1.0.0, only for a local
+#                          build; .github/workflows/apt-repo.yml passes the
+#                          tag-derived version from release-version.sh, the
+#                          same value as FREEBUFF_PKG_VERSION)
 #   FREEBUFF_PKG_PREFIX    install prefix (default: Termux)
 #
 # The public key must already be at packaging/termux/repo/freebuff.gpg; CI

@@ -44,25 +44,21 @@ jobs:
 
       # The tag is the version. Without this the scripts fell back to their
       # literals (1.1.1 and 1.0.0), so every release republished 1.1.1 and
-      # `pkg upgrade` had nothing newer to install.
+      # `pkg upgrade` had nothing newer to install. release-version.sh also
+      # rejects a dispatch that is not a bare X.Y.Z, so a manual run cannot
+      # silently publish main or a default.
       - name: The package version comes from the tag
+        id: version
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            version="${GITHUB_REF_NAME#v}"
+            version=$(bash packaging/termux/repo/release-version.sh tag "$GITHUB_REF_NAME")
           else
-            version="$INPUT_VERSION"
+            version=$(bash packaging/termux/repo/release-version.sh dispatch "$INPUT_VERSION")
           fi
-          if ! [[ $version =~ ^[0-9][A-Za-z0-9.+:~-]*$ ]]; then
-            echo "::error::'$version' is not a Debian package version"
-            exit 1
-          fi
-          echo "FREEBUFF_PKG_VERSION=$version" >>"$GITHUB_ENV"
-          # The repository package ships the source line and the signing key, so
-          # it takes the same number: one tag is one version for both.
-          echo "FREEBUFF_REPO_VERSION=$version" >>"$GITHUB_ENV"
+          echo "value=$version" >>"$GITHUB_OUTPUT"
           echo "publishing $version" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Build tools
@@ -73,8 +69,14 @@ jobs:
           clang --version | head -1
           ld.lld --version | head -1
           dpkg-deb --version | head -1
+          python3 --version
 
+      # One tag, one version: both packages get the same value, and the
+      # repository package ships the source line for that release.
       - name: Build packages for both architectures
+        env:
+          FREEBUFF_PKG_VERSION: ${{ steps.version.outputs.value }}
+          FREEBUFF_REPO_VERSION: ${{ steps.version.outputs.value }}
         run: |
           FREEBUFF_PKG_ARCH=aarch64 bash packaging/termux/build-deb.sh dist
           FREEBUFF_PKG_ARCH=x86_64 bash packaging/termux/build-deb.sh dist
@@ -82,34 +84,19 @@ jobs:
 
       # Pages can replace a published .deb, and apt will not reinstall a version
       # it already has: a changed file under a published number would reach no
-      # one. An identical re-run is allowed, and a first publish has no index.
+      # one. An identical re-run is allowed, a first publish has no index (404),
+      # and a version already live with different contents fails here, before
+      # signing or any Pages upload.
       - name: A published version is not rebuilt
+        env:
+          FREEBUFF_PKG_VERSION: ${{ steps.version.outputs.value }}
         run: |
-          set -euo pipefail
-          base="${FREEBUFF_REPO_URL%/}"
-          for arch in aarch64 x86_64; do
-            deb="dist/freebuff-native_${FREEBUFF_PKG_VERSION}_${arch}.deb"
-            [ -f "$deb" ] || { echo "::error::$deb was not built"; exit 1; }
-            sum=$(sha256sum "$deb" | cut -d' ' -f1)
-            live=$(curl -fsSL --max-time 20 \
-              "$base/dists/stable/main/binary-$arch/Packages" || true)
-            published=$(printf '%s\n' "$live" | awk -v want="Version: $FREEBUFF_PKG_VERSION" '
-              /^$/ { if (found) exit; next }
-              $0 == want { found = 1 }
-              found && /^SHA256: / { print $2 }
-            ')
-            if [ -z "$published" ]; then
-              echo "$arch: $FREEBUFF_PKG_VERSION is not published yet"
-            elif [ "$published" = "$sum" ]; then
-              echo "$arch: $FREEBUFF_PKG_VERSION is already published, unchanged"
-            else
-              echo "::error::$arch $FREEBUFF_PKG_VERSION is already published with different contents"
-              echo "published $published"
-              echo "built     $sum"
-              echo "A published version cannot be replaced; bump the tag."
-              exit 1
-            fi
-          done
+          python3 packaging/termux/repo/check-version.py \
+            --version "$FREEBUFF_PKG_VERSION" \
+            --deb-dir dist \
+            --index-url "${FREEBUFF_REPO_URL%/}/dists/stable/main" \
+            --require-arch aarch64 \
+            --require-arch x86_64
 
       # The secret is the only copy of the signing key: import it before the
       # check below, which compares what actually signs with what clients get.

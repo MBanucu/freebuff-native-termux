@@ -19,12 +19,31 @@ key, and `.github/workflows/apt-repo.yml` publishes it on tags. The `github-page
 environment accepts the `main` branch and `v*` tags; a tag deploy is rejected
 otherwise, which is what happened on the first `v1.1.0` run.
 
-The tag is the version: `v1.2.0` publishes `freebuff-native_1.2.0_<arch>.deb` and
-`freebuff-repo_1.2.0_all.deb`. The job compares what it built with the index that
-is already live and refuses to redeploy a version whose contents changed — apt
-does not reinstall a version it already has, so a rebuilt file under a published
-number would reach no one. Fixing a published package therefore means a new tag,
-never a rebuilt `.deb`.
+The tag is the version. `packaging/termux/repo/release-version.sh` strips the
+leading `v`, so `v1.2.0` publishes `freebuff-native_1.2.0_<arch>.deb` and
+`freebuff-repo_1.2.0_all.deb`. One tag sets both `FREEBUFF_PKG_VERSION` and
+`FREEBUFF_REPO_VERSION`; the defaults in `build-deb.sh` and
+`build-repo-package.sh` exist only for a local build. A manual
+`workflow_dispatch` has no tag, so it requires a bare `X.Y.Z` `version` input and
+runs the same validation instead of falling back to `main`.
+
+`packaging/termux/repo/check-version.py` runs after the build and before signing
+or uploading. In CI it downloads `dists/stable/main/binary-<arch>/Packages`
+from the live repository and compares each built `.deb` with the SHA256 of the
+same package and version. An unpublished version passes (a first publish has no
+index; a 404 is not an error), and an identical rebuild passes because a re-run
+is harmless. The same version with different contents fails: apt does not
+reinstall a version it already has, so a rebuilt file under a published number
+would reach no one. Fixing a published package therefore means a new tag, never
+a rebuilt `.deb`.
+
+The guard also works offline. With `--index-dir public` it reads a repository
+tree built in the workspace. With no index and no network it can only check that
+the freshly built `.deb` files exist, so it cannot detect a conflict with the
+deployed repository; CI always passes `--index-url` and the two required
+architectures. `test/apt-version-test.sh` covers the tag/dispatch derivation and
+the unpublished, identical and changed-content outcomes on every pull request,
+without network or a device.
 
 The signing key lives only in the `APT_GPG_PRIVATE_KEY` secret. Losing it means a
 new key and a new `freebuff-repo` release, so it should be backed up somewhere
