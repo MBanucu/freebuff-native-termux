@@ -49,9 +49,11 @@ else
 fi
 
 echo "== freebuff-native --download"
-# Run 46300095810 reached the wrapper, then `freebuff --version` failed under the
-# x86_64 glibc runtime and the step sat there until the job budget expired. Bound
-# the step and dump the real error, so the blocker is recorded instead of hidden.
+# Two runs burned the whole job budget here. 46300095810 reached the wrapper,
+# where `freebuff --version` failed; 46301698885 stopped at the glibc apt source
+# and the host never saw an exit because `adb exec-in` keeps the stream open
+# until stdin closes (the wrapper now redirects /dev/null). Bound the step and
+# dump the real error, so the blocker is written down instead of hidden.
 if ! timeout 420 freebuff-native --download; then
     echo "== diagnostics: the install did not finish"
     echo "---- freebuff --version"
@@ -60,7 +62,7 @@ if ! timeout 420 freebuff-native --download; then
     timeout 90 freebuff doctor 2>&1 | tail -80 || true
     echo "---- freebuff-native --check"
     timeout 60 freebuff-native --check 2>&1 | tail -40 || true
-    echo "NATIVE INSTALL BLOCKED: freebuff does not run under the x86_64 glibc runtime"
+    echo "NATIVE INSTALL BLOCKED: freebuff-native --download did not finish on x86_64; the last step above is where it stopped"
     exit 3
 fi
 

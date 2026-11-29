@@ -204,6 +204,18 @@ class WrapperPreflightTests(unittest.TestCase):
         self.assertNotEqual(0, done.returncode)
         self.assertIn("x86_64 compatibility coverage", done.stderr)
 
+    def test_the_install_step_closes_stdin_and_trusts_the_marker(self):
+        # `adb exec-in` holds the pipe open until stdin closes, so run
+        # 46301698885 was killed at the budget after the remote script had
+        # already exited. The redirect must stay, and the marker written by
+        # the install script must be read before the exit code, because a
+        # failed remote script has returned 0 before.
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('"${install_args[@]}" </dev/null', text)
+        marker = text.index('s/^NATIVE INSTALL BLOCKED: //p')
+        self.assertLess(marker, text.index("case $status in", marker))
+        self.assertIn('if [ -n "$blocker" ]', text)
+
     def test_a_non_positive_native_timeout_is_refused(self):
         with tempfile.TemporaryDirectory() as directory:
             env = fake_tools(directory)
