@@ -192,11 +192,19 @@ check(termux_script.startswith("#!/bin/sh\n") and termux_build.stat().st_mode & 
 check('exec bash "$0" "$@"' in termux_script,
       "the Termux build script re-execs bash for its arrays")
 
-check(not re.search(r"(?<!androidTest)\bimplementation\s*\(", gradle),
-      "the app has no library dependencies", "found an implementation() line")
+for artifact in ("termux-run-command", "termux-result"):
+    module_version = catalog_version(artifact)
+    check(module_version is not None, "the catalog pins " + artifact, module_version)
+    check('module = "io.github.mbanucu:' + artifact + '"' in catalog
+          and 'version.ref = "' + artifact + '"' in catalog,
+          "the catalog exposes " + artifact + " by module coordinate")
+
 runtime = [line.strip() for line in gradle.splitlines()
            if re.match(r"\s*(implementation|api)\s*\(", line)]
-check(not runtime, "nothing is added to the shipped APK", ", ".join(runtime))
+check(bool(runtime), "the app depends on the Termux integration modules", "")
+check(all(re.fullmatch(r"implementation\(libs\.termux\.(run\.command|result)\)", line)
+          for line in runtime),
+      "the shipped app adds only the Termux integration modules", ", ".join(runtime))
 check("androidTestImplementation" in gradle,
       "the end-to-end test is a test-only dependency")
 check('testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"' in gradle,
@@ -246,11 +254,25 @@ for path in sorted(JAVA.glob("*.java")):
     check(len(source) > 0, path.name + " is not empty")
 
 runner = read(JAVA / "MainActivity.java")
-check("com.termux.permission.RUN_COMMAND" in runner or "RUN_COMMAND" in runner,
-      "the activity sends RUN_COMMAND to Termux")
-check("com.termux.RUN_COMMAND_PATH" in runner
-      and "com.termux.RUN_COMMAND_PENDING_INTENT" in runner,
-      "the intent carries the Termux extras")
+check("io.github.mbanucu.termux.TermuxCommand" in runner
+      and "TermuxCommand.builder(this)" in runner,
+      "the activity sends commands through termux-run-command")
+check("TermuxContract.PERMISSION_RUN_COMMAND" in runner,
+      "the activity takes the Termux permission from the library")
+check("TermuxContract.DEFAULT_BASH" in runner
+      and "TermuxContract.DEFAULT_HOME" in runner,
+      "the activity takes the Termux paths from the library")
+for path in sorted(JAVA.glob("*.java")):
+    source = read(path)
+    check("com.termux.RUN_COMMAND_" not in source,
+          path.name + " does not re-type a Termux RUN_COMMAND extra key")
+    for key in ("stdout", "stderr", "exitCode", "errmsg"):
+        check('"' + key + '"' not in source,
+              path.name + " does not re-type the " + key + " result key")
+receiver = read(JAVA / "RunCommandReceiver.java")
+check("TermuxResultDispatcher.parse(" in receiver
+      and "getBundleExtra(" not in receiver,
+      "the receiver parses results with termux-result")
 check("freebuff-native --download" in runner,
       "setup uses the documented installer entry point")
 check("https://mbanucu.github.io/freebuff-native-termux/install.sh" in runner,
@@ -278,6 +300,9 @@ check(summary.is_file()
       and summary.read_text().strip() == read(FASTLANE / "short_description.txt").strip(),
       "the localized summary matches the fastlane short description")
 check("gradle:\n      - yes" in fdroid, "the build uses gradle")
+for artifact in ("termux-run-command", "termux-result"):
+    check("io.github.mbanucu:" + artifact in fdroid,
+          "the metadata notes the " + artifact + " dependency")
 
 if code is not None:
     check("versionCode: " + code in fdroid,

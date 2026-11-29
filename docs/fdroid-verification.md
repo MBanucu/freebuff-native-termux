@@ -4,6 +4,17 @@ Verified on 2026-11-29 against
 `MBanucu/freebuff-native-termux@08d0498e51e25cf5b7736bef53a80f22f10fb61c`
 (`origin/main`, the merge of #24). This is the evidence for issue #5.
 
+## Scope after the Termux library dependency (issue #7)
+
+This document describes commit `08d0498…`, before the setup app consumed
+`io.github.mbanucu:termux-run-command:0.1.0` and `io.github.mbanucu:termux-result:0.1.0`
+from Maven Central. Adding those artifacts changes the build inputs, the
+dependency graph and the APK bytes, so **the sha256 below is not a claim about
+the current tree**: it needs re-measuring after #7 lands, and a future
+`android-v*` listing must record a fresh hash for the tree it builds. Everything
+else here — the toolchain, the SDK provisioning, the `gradlew-fdroid` caveat —
+still describes the same build recipe and is unchanged by the dependency.
+
 ## Verdict
 
 A local `fdroid build` of the app passed, three times, with byte-identical

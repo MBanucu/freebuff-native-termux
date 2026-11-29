@@ -42,7 +42,10 @@ through RUN_COMMAND; it then reports the installer's own `--check` output.
 - Source: https://github.com/MBanucu/freebuff-native-termux (MIT), subdir `android`
 - Build: `gradle`, wrapper 9.9.2, AGP 9.5.2, build-tools 36.0.0, compileSdk 35,
   minSdk 24
-- No dependencies in the APK (AndroidX/UI Automator are androidTest only)
+- No dependencies in the APK except the Termux integration modules
+  `io.github.mbanucu:termux-run-command:0.1.0` and
+  `io.github.mbanucu:termux-result:0.1.0` (MIT, from Maven Central); AndroidX/UI
+  Automator are androidTest only
 - No INTERNET permission: Termux performs the download the app describes
 - The app has a `fastlane/` directory inside `android/` with title, descriptions,
   changelog and screenshots taken on a device by the instrumentation test
@@ -68,7 +71,9 @@ that tag.
 
 Before resubmitting, the app's toolchain was checked against a local
 `fdroid build`: AGP 9.5.2, Gradle 9.9.2 and Build Tools 36.0.0 built
-reproducibly from a clean SDK. See
+reproducibly from a clean SDK. That measurement predates the `0.1.0` Termux
+integration modules added from Maven Central, so the APK hash must be measured
+again for the new tree. See
 [../docs/fdroid-verification.md](../docs/fdroid-verification.md). The F-Droid
 buildserver VM and the review are still unverified.
 

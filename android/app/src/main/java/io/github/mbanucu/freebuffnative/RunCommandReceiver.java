@@ -3,22 +3,27 @@ package io.github.mbanucu.freebuffnative;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Bundle;
 
 import java.lang.ref.WeakReference;
 
+import io.github.mbanucu.termux.TermuxResult;
+import io.github.mbanucu.termux.TermuxResultDispatcher;
+
 /**
  * Receives the result bundle Termux sends back for a RUN_COMMAND.
+ *
+ * <p>Termux fills the one-shot {@code PendingIntent} created by
+ * {@link io.github.mbanucu.termux.TermuxCommand}; the library parses the
+ * bundle, and this receiver only formats it for the UI.
  *
  * <p>Declared in the manifest as not exported: only a PendingIntent created by
  * this app (and filled in by Termux) can deliver here.
  */
 public final class RunCommandReceiver extends BroadcastReceiver {
 
-    static final String ACTION_RESULT = "io.github.mbanucu.freebuffnative.RUN_COMMAND_RESULT";
-
-    /** Bundle key used by Termux for the result (PLUGIN_RESULT_BUNDLE). */
-    private static final String EXTRA_RESULT_BUNDLE = "result";
+    private static final String NO_RESULT =
+            "Termux returned no result. Visible commands run in the Termux window; "
+                    + "only background commands report back here.";
 
     interface Listener {
         void onCommandResult(String text);
@@ -39,7 +44,8 @@ public final class RunCommandReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        String text = describe(intent == null ? null : intent.getBundleExtra(EXTRA_RESULT_BUNDLE));
+        TermuxResult result = TermuxResultDispatcher.parse(intent);
+        String text = result == null ? NO_RESULT : describe(result);
         Listener target = listener == null ? null : listener.get();
         if (target == null) {
             // The activity is not visible; hand it over on the next resume.
@@ -50,28 +56,21 @@ public final class RunCommandReceiver extends BroadcastReceiver {
         }
     }
 
-    private static String describe(Bundle result) {
-        if (result == null) {
-            return "Termux returned no result. Visible commands run in the Termux window; only background commands report back here.";
-        }
-
+    private static String describe(TermuxResult result) {
         StringBuilder text = new StringBuilder();
-        String message = result.getString("errmsg", "");
-        if (message != null && !message.isEmpty()) {
-            text.append(message.trim()).append("\n\n");
+        if (!result.errmsg.isEmpty()) {
+            text.append(result.errmsg.trim()).append("\n\n");
         }
-        String stdout = result.getString("stdout", "");
-        if (stdout != null && !stdout.isEmpty()) {
-            text.append(stdout.trim()).append('\n');
+        if (!result.stdout.isEmpty()) {
+            text.append(result.stdout.trim()).append('\n');
         }
-        String stderr = result.getString("stderr", "");
-        if (stderr != null && !stderr.isEmpty()) {
-            text.append(stderr.trim()).append('\n');
+        if (!result.stderr.isEmpty()) {
+            text.append(result.stderr.trim()).append('\n');
         }
         if (text.length() == 0) {
             text.append("(no output)");
         }
-        text.append("\nexit code ").append(result.getInt("exitCode", -1));
+        text.append("\nexit code ").append(result.exitCode == null ? -1 : result.exitCode);
         return text.toString();
     }
 }

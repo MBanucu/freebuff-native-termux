@@ -3,7 +3,6 @@ package io.github.mbanucu.freebuffnative;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.PendingIntent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -20,6 +19,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import io.github.mbanucu.termux.TermuxChecks;
+import io.github.mbanucu.termux.TermuxCommand;
+import io.github.mbanucu.termux.TermuxContract;
+
 /**
  * Setup companion for freebuff-native.
  *
@@ -30,12 +33,6 @@ import android.widget.TextView;
 @SuppressLint("SdCardPath") // the Termux paths are fixed by Termux, not by us
 public final class MainActivity extends Activity implements RunCommandReceiver.Listener {
 
-    private static final String TERMUX_PACKAGE = "com.termux";
-    private static final String RUN_COMMAND_SERVICE = "com.termux.app.RunCommandService";
-    private static final String RUN_COMMAND_ACTION = "com.termux.RUN_COMMAND";
-    private static final String TERMUX_BASH = "/data/data/com.termux/files/usr/bin/bash";
-    private static final String TERMUX_HOME = "/data/data/com.termux/files/home";
-    private static final String PERMISSION_RUN_COMMAND = "com.termux.permission.RUN_COMMAND";
     private static final int REQUEST_RUN_COMMAND = 1;
     private static final String TAG = "FreebuffNative";
 
@@ -45,10 +42,6 @@ public final class MainActivity extends Activity implements RunCommandReceiver.L
             "curl -fsSL https://mbanucu.github.io/freebuff-native-termux/install.sh | bash"
                     + " && pkg install -y freebuff-native"
                     + " && freebuff-native --download";
-
-    private static final String ALLOW_EXTERNAL_APPS =
-            "echo 'allow-external-apps=true' >> ~/.termux/termux.properties"
-                    + " && termux-reload-settings";
 
     private TextView status;
     private TextView output;
@@ -145,7 +138,7 @@ public final class MainActivity extends Activity implements RunCommandReceiver.L
     }
 
     private void refresh() {
-        status.setText(isTermuxInstalled()
+        status.setText(TermuxChecks.isTermuxInstalled(this)
                 ? R.string.status_termux_installed
                 : R.string.status_termux_missing);
     }
@@ -176,7 +169,7 @@ public final class MainActivity extends Activity implements RunCommandReceiver.L
     }
 
     private void openTermux() {
-        Intent launch = getPackageManager().getLaunchIntentForPackage(TERMUX_PACKAGE);
+        Intent launch = getPackageManager().getLaunchIntentForPackage(TermuxContract.PACKAGE);
         if (launch != null) {
             startActivity(launch);
         } else {
@@ -185,12 +178,14 @@ public final class MainActivity extends Activity implements RunCommandReceiver.L
     }
 
     private void start(String command, String label, String description, boolean background) {
-        if (checkSelfPermission(PERMISSION_RUN_COMMAND) != PackageManager.PERMISSION_GRANTED) {
-            Log.i(TAG, "asking for " + PERMISSION_RUN_COMMAND);
+        if (checkSelfPermission(TermuxContract.PERMISSION_RUN_COMMAND)
+                != PackageManager.PERMISSION_GRANTED) {
+            Log.i(TAG, "asking for " + TermuxContract.PERMISSION_RUN_COMMAND);
             // RUN_COMMAND is a dangerous permission owned by Termux; without it
             // startService throws and the reason looks like a settings problem.
             pending = () -> send(command, label, description, background);
-            requestPermissions(new String[] {PERMISSION_RUN_COMMAND}, REQUEST_RUN_COMMAND);
+            requestPermissions(
+                    new String[] {TermuxContract.PERMISSION_RUN_COMMAND}, REQUEST_RUN_COMMAND);
             return;
         }
         send(command, label, description, background);
@@ -213,33 +208,25 @@ public final class MainActivity extends Activity implements RunCommandReceiver.L
     }
 
     private void send(String command, String label, String description, boolean background) {
-        PendingIntent result = PendingIntent.getBroadcast(this, 0,
-                new Intent(RunCommandReceiver.ACTION_RESULT).setPackage(getPackageName()),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
-
-        Intent intent = new Intent();
-        intent.setClassName(TERMUX_PACKAGE, RUN_COMMAND_SERVICE);
-        intent.setAction(RUN_COMMAND_ACTION);
-        intent.putExtra("com.termux.RUN_COMMAND_PATH", TERMUX_BASH);
-        intent.putExtra("com.termux.RUN_COMMAND_ARGUMENTS", new String[] {"-lc", command});
-        intent.putExtra("com.termux.RUN_COMMAND_WORKDIR", TERMUX_HOME);
         // Only a background command reports its output back through the
         // PendingIntent; a visible one runs in the Termux window instead.
         // Current Termux picks the runner; the boolean is the older spelling of
         // the same choice and is still honoured as a fallback.
-        intent.putExtra("com.termux.RUN_COMMAND_RUNNER",
-                background ? "app-shell" : "terminal-session");
-        intent.putExtra("com.termux.RUN_COMMAND_BACKGROUND", background);
-        intent.putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0");
-        intent.putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", label);
-        intent.putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", description);
-        intent.putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", result);
+        TermuxCommand request = TermuxCommand.builder(this)
+                .script(TermuxContract.DEFAULT_BASH)
+                .args("-lc", command)
+                .workdir(TermuxContract.DEFAULT_HOME)
+                .runner(background ? "app-shell" : "terminal-session")
+                .background(background)
+                .sessionAction(0)
+                .label(label)
+                .description(description)
+                .build();
 
-        try {
-            startService(intent);
+        if (request.trySendTo(RunCommandReceiver.class)) {
             Log.i(TAG, "sent " + (background ? "app-shell" : "terminal-session") + ": " + label);
-        } catch (RuntimeException refused) {
-            Log.w(TAG, "Termux refused the command", refused);
+        } else {
+            Log.w(TAG, "Termux refused the command");
             showPermissionHelp();
         }
     }
@@ -254,17 +241,8 @@ public final class MainActivity extends Activity implements RunCommandReceiver.L
 
     // --- helpers -------------------------------------------------------------
 
-    private boolean isTermuxInstalled() {
-        try {
-            getPackageManager().getPackageInfo(TERMUX_PACKAGE, 0);
-            return true;
-        } catch (PackageManager.NameNotFoundException absent) {
-            return false;
-        }
-    }
-
     private boolean requireTermux() {
-        if (isTermuxInstalled()) {
+        if (TermuxChecks.isTermuxInstalled(this)) {
             return true;
         }
         showMissingDialog();
@@ -287,11 +265,11 @@ public final class MainActivity extends Activity implements RunCommandReceiver.L
     }
 
     private void showPermissionHelp() {
-        copy(ALLOW_EXTERNAL_APPS);
+        copy(TermuxContract.ALLOW_EXTERNAL_APPS_COMMAND);
         new AlertDialog.Builder(this)
                 .setTitle(R.string.permission_title)
                 .setMessage(getString(R.string.permission_message)
-                        + "\n\n" + ALLOW_EXTERNAL_APPS)
+                        + "\n\n" + TermuxContract.ALLOW_EXTERNAL_APPS_COMMAND)
                 .setPositiveButton(R.string.dialog_close, null)
                 .show();
     }
