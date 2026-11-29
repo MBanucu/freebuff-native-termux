@@ -86,6 +86,12 @@ jobs:
       - name: Emulator wrapper tests (no emulator)
         run: python3 test/test_emulator_e2e.py
 
+      # The action splits `script` on newlines; an inlined block is not one
+      # shell and cannot close an `if` across lines. This is the check that
+      # caught the real failure in run 46292761339.
+      - name: Emulator script is one line
+        run: python3 test/emulator-script-test.py
+
   package:
     name: package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
