@@ -41,7 +41,7 @@ Repo: https://github.com/MBanucu/freebuff-native-termux.git
 Builds:
   - versionName: 0.1.0
     versionCode: 1
-    commit: android-v0.1.0
+    commit: 7302e11137820ff571a643fde79159f25d32fd3b
     subdir: android
     gradle:
       - yes
@@ -52,7 +52,8 @@ MaintainerNotes: |-
   v1.1.0) and this app (tags `android-v*`). Version checks are manual on
   purpose, because an automatic tag check would see the package tags as newer
   app versions. Bump `Builds`, `CurrentVersion` and `CurrentVersionCode` here
-  together with a new `android-v*` tag.
+  together with a new `android-v*` tag, and put that tag's 40-character commit
+  hash in `Builds.commit`: fdroiddata expects a hash there, not a tag.
 
   The app declares no INTERNET permission; the download the consent dialog
   describes is performed by Termux, not by this app. If a reviewer reads the
