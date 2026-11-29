@@ -33,13 +33,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Termux answers the PendingIntent we hand it on this action. -->
+        <!-- Termux answers the PendingIntent this app hands it, delivered
+             explicitly to this non-exported receiver. -->
         <receiver
             android:name=".RunCommandReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="io.github.mbanucu.freebuffnative.RUN_COMMAND_RESULT" />
-            </intent-filter>
-        </receiver>
+            android:exported="false" />
     </application>
 </manifest>

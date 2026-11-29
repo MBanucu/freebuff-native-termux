@@ -1,7 +1,7 @@
 # freebuff-native for Android
 
 A setup companion for the Termux package. F-Droid only carries APKs, so this is
-the only shape an F-Droid listing can take: a small, dependency-free app that
+the only shape an F-Droid listing can take: a small app that
 detects Termux, explains the download, asks for consent, and hands one command
 to Termux through `RUN_COMMAND`.
 
@@ -12,7 +12,9 @@ consent and denied-permission tests on an API 35 x86_64 emulator and attempts
 the native install check there. What remains before an F-Droid submission is
 F-Droid's own buildserver run, a tagged release and the `fdroiddata` merge
 request; a local `fdroid build` of the AGP 9.5.2 / Gradle 9.9.2 line has already
-passed ([docs/fdroid-verification.md](../docs/fdroid-verification.md)).
+passed ([docs/fdroid-verification.md](../docs/fdroid-verification.md)), but that
+measurement predates the Maven Central dependency described below and needs
+re-measuring.
 
 ## What it does
 
@@ -59,8 +61,17 @@ cd android
 ```
 
 The results are `app-debug.apk` and `app-debug-androidTest.apk`. The shipped app
-has no library dependencies; the test APK carries the AndroidX test runner and
-UI Automator, and nothing from it enters the app. See
+has exactly two runtime dependencies, both pinned in
+`gradle/libs.versions.toml`:
+
+| module | version | purpose |
+| --- | --- | --- |
+| `io.github.mbanucu:termux-run-command` | `0.1.0` | builds and sends the Termux `RUN_COMMAND` intent, one-shot `PendingIntent` and result adapter |
+| `io.github.mbanucu:termux-result` | `0.1.0` | parses the result bundle Termux returns |
+
+They are extracted from [MBanucu/termux-adb-bridge](https://github.com/MBanucu/termux-adb-bridge)
+v0.1.0 and published on Maven Central; both are MIT. Everything else is
+test-only: the AndroidX test runner and UI Automator never enter the app. See
 `../docs/termux-build.md` for the toolchain decision and configuration-cache
 measurements.
 
@@ -109,15 +120,15 @@ download does not fit its budget.
 ```
 android/
 ├── app/src/main/AndroidManifest.xml     permission, Termux query, receiver
-├── app/src/main/java/…/MainActivity.java    status, consent, RUN_COMMAND
-├── app/src/main/java/…/RunCommandReceiver.java  reads Termux's result bundle
+├── app/src/main/java/…/MainActivity.java    status, consent, TermuxCommand
+├── app/src/main/java/…/RunCommandReceiver.java  formats the parsed result
 ├── app/src/androidTest/java/…/SetupFlowTest.java  the end-to-end test
 ├── app/src/main/res/…                   strings, theme, vector icon
 ├── fastlane/metadata/android/en-US/     F-Droid listing text and changelog
 ├── gradle/libs.versions.toml            the only place AGP/SDK/version/test deps live
 ├── gradle/wrapper/                      Gradle 9.9.2 wrapper, pinned by sha256
 ├── local.properties.example             SDK location template (local.properties is gitignored)
-└── app/build.gradle.kts                 reads the catalog, no runtime deps
+└── app/build.gradle.kts                 reads the catalog, Termux modules only
 ```
 
 ## F-Droid submission checklist
