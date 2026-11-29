@@ -88,3 +88,29 @@ jobs:
           name: freebuff-native-lint
           path: android/app/build/reports/lint-results-debug.*
           if-no-files-found: ignore
+
+  # The Ubuntu job cannot exercise Termux's bionic aapt2 or the on-device Gradle
+  # daemon. This job runs the documented one-command path on a self-hosted phone
+  # runner. GitHub runners are per-repository for a user account, so this repo
+  # has its own registration (xplore2-termux-freebuff); it is opt-in until the
+  # repository variable TERMUX_RUNNER_ENABLED is `true` and the runner is online.
+  # While the variable is unset the job is skipped, so it cannot claim a Termux
+  # build passed. See README "Termux smoke gate".
+  termux:
+    name: Termux smoke build
+    if: github.event_name != 'pull_request' && vars.TERMUX_RUNNER_ENABLED == 'true'
+    runs-on: [self-hosted, termux]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build through the documented script
+        run: bash tools/termux-build.sh assembleDebug assembleDebugAndroidTest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: termux-smoke-apks
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
