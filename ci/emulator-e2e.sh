@@ -392,10 +392,13 @@ install_native() {
     log "installing freebuff-native in Termux (budget ${NATIVE_TIMEOUT}s)"
     local status
     set +e
-    # `adb exec-in` forwards stdin and only returns when that side closes, so a
-    # remote script that already exited still held the pipe open until the
-    # budget killed it on run 46301698885. /dev/null closes it immediately.
-    timeout "$NATIVE_TIMEOUT" "${remote[@]}" "${install_args[@]}" </dev/null \
+    # stdin must stay attached: `adb exec-in` streams it to the device and
+    # closes the session the moment it sees EOF, so `</dev/null` returned 0
+    # before the remote script ran at all (run 46303273180). The cost is that
+    # exec-in also waits for stdin after the remote exits, which is why the
+    # budget can expire after the log already holds the answer -- the marker
+    # below is read from the log for exactly that reason.
+    timeout "$NATIVE_TIMEOUT" "${remote[@]}" "${install_args[@]}" \
         2>&1 | tee "$OUT/native-install.txt"
     status=${PIPESTATUS[0]}
     set -e
