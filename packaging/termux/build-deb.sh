@@ -12,8 +12,10 @@
 #
 # Environment:
 #   FREEBUFF_PKG_ARCH    aarch64 or x86_64 (default: dpkg --print-architecture)
-#   FREEBUFF_PKG_VERSION package version (default: 1.1.1, for a local build;
-#                        .github/workflows/apt-repo.yml always passes the tag)
+#   FREEBUFF_PKG_VERSION package version (default: 1.1.1, only for a local
+#                        build; .github/workflows/apt-repo.yml always passes
+#                        the tag-derived version from
+#                        packaging/termux/repo/release-version.sh)
 #   FREEBUFF_PKG_PREFIX  install prefix (default: /data/data/com.termux/files/usr)
 #   FREEBUFF_PKG_CC      compiler used for the shim (default: clang)
 #

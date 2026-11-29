@@ -60,6 +60,11 @@ jobs:
       - name: Repository tests
         run: bash test/repo-test.sh
 
+      # The tag is the version and a published version cannot be rebuilt with
+      # different contents; both are checked against throwaway debs/indexes.
+      - name: APT version and publish guard tests
+        run: bash test/apt-version-test.sh
+
       # Throwaway GPG keys in a temporary GNUPGHOME; the real secret is never
       # read, so fork pull requests run this too.
       - name: Signing key check tests
