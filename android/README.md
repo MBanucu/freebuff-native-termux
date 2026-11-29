@@ -9,8 +9,10 @@ to Termux through `RUN_COMMAND`.
 instrumentation test has run on an aarch64 device against a real Termux, and the
 screenshots in `fastlane/` come from that run. Post-merge CI also runs the UI,
 consent and denied-permission tests on an API 35 x86_64 emulator and attempts
-the native install check there. What remains before an F-Droid submission is a
-tagged release and the `fdroiddata` merge request.
+the native install check there. What remains before an F-Droid submission is
+F-Droid's own buildserver run, a tagged release and the `fdroiddata` merge
+request; a local `fdroid build` of the AGP 9.5.2 / Gradle 9.9.2 line has already
+passed ([docs/fdroid-verification.md](../docs/fdroid-verification.md)).
 
 ## What it does
 

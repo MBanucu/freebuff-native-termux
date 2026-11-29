@@ -40,9 +40,11 @@ tools/termux-build.sh assembleDebug assembleDebugAndroidTest
 
 The script finds `$HOME/android-sdk`, exports `ANDROID_HOME`, and uses Termux's
 `aapt2` because the Maven one is glibc. See
-[docs/termux-build.md](docs/termux-build.md) for the direct-Gradle path, the
-version catalog, and the toolchain (AGP 9.5.2 on Gradle 9.9.2) and why that
-pair is safe on F-Droid.
+[docs/termux-build.md](docs/termux-build.md) for the direct-Gradle path and the
+version catalog. The toolchain (AGP 9.5.2 on Gradle 9.9.2) also builds through a
+local `fdroid build`; [docs/fdroid-verification.md](docs/fdroid-verification.md)
+records the command, the versions and what F-Droid's own buildserver still has
+to confirm.
 
 ### Emulator coverage
 
