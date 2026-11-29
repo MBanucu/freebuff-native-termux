@@ -23,6 +23,7 @@ upstream binary, on the Android kernel, with no proot and no ptrace.
 | `test/tur-test.sh` | runs the TUR recipe's install step against a throwaway prefix |
 | `.github/workflows/test.yml` | syntax, ShellCheck, tests and packaging on x86_64 and arm64 |
 | `.github/workflows/emulator-e2e.yml` | post-merge x86_64 emulator job: Termux, the package and the app tests |
+| `.github/workflows/android.yml` | debug APK on Ubuntu, plus the `Termux smoke build` on the self-hosted phone runner |
 | `.github/workflows/apt-repo.yml` | builds both architectures, signs and publishes the APT repository |
 | `docs/investigation.md` | the investigation: why the released binary cannot run as-is, every step, and what was actually observed on an unrooted device |
 | `fdroiddata/` | ready-to-submit F-Droid metadata and the merge-request text |
@@ -63,6 +64,24 @@ The release gate remains the self-hosted exact-device **aarch64** run on the
 Blackview XPLORE 2 (Dimensity 8300, DokeOS). An SDK emulator cannot reproduce
 arm64, the vendor runtime or OEM power behaviour, so this job extends coverage;
 it does not replace that device.
+
+### Termux smoke gate
+
+The Ubuntu job cannot exercise Termux's bionic `aapt2` or the on-device Gradle
+daemon, so `android.yml` also has a `Termux smoke build` job that runs
+`tools/termux-build.sh` on a self-hosted phone runner.
+
+GitHub runners are scoped to one repository for a user account, so this repo has
+its own registration — `xplore2-termux-freebuff`, labels
+`self-hosted,Linux,ARM64,termux,android-arm64` — alongside the
+`opencode-termux-setup` runner on the same phone. The job is opt-in: it runs only
+when the repository variable `TERMUX_RUNNER_ENABLED` is `true` and the runner is
+online. While the variable is unset the job is skipped, so it cannot claim a
+Termux build passed, and a job that does run fails closed: an unusable SDK makes
+`tools/termux-build.sh` exit non-zero and the job red.
+
+The runner execs under proot because its .NET host cannot enumerate `/data/data`;
+`docs/termux-build.md` and the `opencode-termux-setup` runner notes record that.
 
 ```bash
 bash ci/emulator-e2e.sh --preflight   # fail-closed check for an attached emulator

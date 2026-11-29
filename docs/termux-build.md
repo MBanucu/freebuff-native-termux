@@ -148,8 +148,13 @@ project.
 
 ## What is still missing
 
-- A self-hosted Termux runner in CI. The ubuntu job can compile the app, but it
-  cannot reproduce the bionic `aapt2`/first-run SDK path. `tools/termux-build.sh`
-  is the documented smoke build for now.
+- ~~A self-hosted Termux runner in CI.~~ Added: the `Termux smoke build` job in
+  `.github/workflows/android.yml` runs `tools/termux-build.sh` on
+  `xplore2-termux-freebuff` (labels `self-hosted,Linux,ARM64,termux,android-arm64`).
+  It is gated by the repository variable `TERMUX_RUNNER_ENABLED=true`; while that
+  is unset the job is skipped. GitHub runners are per-repository for a user
+  account, which is why this is a second registration on the same phone rather
+  than a shared runner. The job fails closed: a broken SDK makes the documented
+  script exit non-zero.
 - The AGP 9.5 / Gradle 9.9.2 evaluation, pending a verified F-Droid build with
   Build Tools 36.0.0.
