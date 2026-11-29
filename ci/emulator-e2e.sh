@@ -63,6 +63,12 @@ TERMUX_COMPONENT=""
 DEB=""
 NATIVE_READY=0
 NATIVE_REASON=""
+# The workflow cannot pass an argument through android-emulator-runner's
+# newline-split `script`, so it sets NATIVE_CHECK=skip instead.
+if [ "${NATIVE_CHECK:-}" = "skip" ]; then
+    NATIVE=0
+    NATIVE_REASON="NATIVE_CHECK=skip: the native install check is a follow-up"
+fi
 
 usage() {
     cat <<'EOF'

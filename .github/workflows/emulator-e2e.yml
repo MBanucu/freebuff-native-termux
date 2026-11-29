@@ -88,12 +88,10 @@ jobs:
           emulator-options: >-
             -no-window -no-snapshot -gpu swiftshader_indirect -noaudio
             -no-boot-anim -camera-back none -camera-front none
-          script: |
-            if [ "$NATIVE_CHECK" = "skip" ]; then
-              bash ci/emulator-e2e.sh --skip-native-check
-            else
-              bash ci/emulator-e2e.sh
-            fi
+          # One line, because the action splits `script` on newlines and runs
+          # each line as its own /bin/sh -c. The skip decision is read from
+          # NATIVE_CHECK inside the script, so no shell state has to survive.
+          script: bash ci/emulator-e2e.sh
 
       # A missing emulator, a missing Termux, a failed install or a failed
       # instrumentation run must leave the logs, instrumentation output and
