@@ -166,12 +166,23 @@ check(re.search(r"^distributionSha256Sum=[0-9a-f]{64}$", wrapper,
                 re.MULTILINE) is not None,
       "the wrapper pins the distribution checksum")
 workflow = read(ROOT / ".github" / "workflows" / "android.yml")
-check("gradle-version: '8.9'" not in workflow,
+check("gradle-version: '9.9.2'" not in workflow,
       "CI does not hard-code the wrapper version")
 check("gradle-version:" not in workflow,
       "CI follows the wrapper version")
 check("gradle/actions/wrapper-validation@" in workflow,
       "CI validates the committed wrapper jar")
+
+# The catalog, not the workflow, is where the build-tools version is chosen;
+# a workflow that installs something else would silently build with a
+# different aapt2/d8 than the one the catalog and the docs name.
+build_tools = catalog_version("buildTools")
+check(build_tools is not None, "the catalog pins the build-tools version", build_tools)
+if build_tools is not None:
+    for name in ("android.yml", "emulator-e2e.yml"):
+        job = read(ROOT / ".github" / "workflows" / name)
+        check('"build-tools;' + build_tools + '"' in job,
+              "CI installs the build-tools the catalog pins: " + name)
 
 termux_build = ROOT / "tools" / "termux-build.sh"
 termux_script = read(termux_build)

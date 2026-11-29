@@ -6,10 +6,19 @@
 # are androidTest-only and never enter the APK.
 
 [versions]
-agp = "8.7.3"
+# Keep this pair together: AGP 9.5.2 requires Gradle 9.6 or newer, and the
+# wrapper ships 9.9.2.  The pair is safe to build on F-Droid because
+# build-tools 36.0.0 (AGP 9.5's floor) has been in the SDK transparency log
+# since 2025-03-13, and Gradle 9.9.2 entered the Gradle transparency log on
+# 2026-11-20.  docs/termux-build.md records the upgrade.
+agp = "9.5.2"
+
+# Android SDK levels and the build-tools CI installs.  AGP 9.5 needs
+# build-tools 36.0.0; compileSdk stays at 35.
 compileSdk = "35"
 minSdk = "24"
 targetSdk = "35"
+buildTools = "36.0.0"
 appVersionCode = "1"
 appVersionName = "0.1.0"
 androidx-test-runner = "1.6.2"

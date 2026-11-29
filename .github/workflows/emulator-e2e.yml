@@ -52,7 +52,7 @@ jobs:
           sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           manager=$(command -v sdkmanager || echo "$sdk/cmdline-tools/latest/bin/sdkmanager")
           yes | "$manager" --licenses >/dev/null 2>&1 || true
-          "$manager" "platforms;android-35" "build-tools;35.0.0" "platform-tools" >/dev/null
+          "$manager" "platforms;android-35" "build-tools;36.0.0" "platform-tools" >/dev/null
           echo "ANDROID_HOME=$sdk" >>"$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >>"$GITHUB_ENV"
 

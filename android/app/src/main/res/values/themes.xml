@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">#101418</item>
         <item name="android:colorPrimaryDark">#101418</item>
         <item name="android:colorAccent">#2f8f5b</item>
         <item name="android:statusBarColor">#fafafa</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <!-- Added in API 27; older platforms ignore the attribute.  AGP 9.5's
+             lint flags it as NewApi against minSdk 24, so declare the floor. -->
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
         <item name="android:windowBackground">#fafafa</item>
     </style>
 </resources>
