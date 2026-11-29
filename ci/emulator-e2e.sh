@@ -392,7 +392,10 @@ install_native() {
     log "installing freebuff-native in Termux (budget ${NATIVE_TIMEOUT}s)"
     local status
     set +e
-    timeout "$NATIVE_TIMEOUT" "${remote[@]}" "${install_args[@]}" \
+    # `adb exec-in` forwards stdin and only returns when that side closes, so a
+    # remote script that already exited still held the pipe open until the
+    # budget killed it on run 46301698885. /dev/null closes it immediately.
+    timeout "$NATIVE_TIMEOUT" "${remote[@]}" "${install_args[@]}" </dev/null \
         2>&1 | tee "$OUT/native-install.txt"
     status=${PIPESTATUS[0]}
     set -e
@@ -407,33 +410,35 @@ install_native() {
         fi
     fi
 
-    case $status in
-        0)
-            grep -q 'NATIVE INSTALL COMPLETE' "$OUT/native-install.txt" \
-                || die "the Termux install exited 0 without running freebuff-native --check"
-            NATIVE_READY=1
-            NATIVE_REASON="freebuff-native --check exited 0"
-            log "freebuff-native is installed and --check passed"
-            ;;
-        3)
-            # The install reached the wrapper and the binary does not run on this
-            # ABI. That is a known, recorded blocker (see native-install.txt),
-            # not a pass and not a flake.
-            NATIVE_READY=0
-            NATIVE_REASON=$(sed -n 's/^NATIVE INSTALL BLOCKED: //p' \
-                "$OUT/native-install.txt" | tail -n 1)
-            NATIVE_REASON=${NATIVE_REASON:-the x86_64 install reported a blocker}
-            log "NATIVE CHECK: FOLLOW-UP -- $NATIVE_REASON"
-            ;;
-        124)
-            NATIVE_READY=0
-            NATIVE_REASON="the x86_64 install exceeded its ${NATIVE_TIMEOUT}s budget"
-            log "NATIVE CHECK: FOLLOW-UP -- $NATIVE_REASON"
-            ;;
-        *)
-            die "the x86_64 freebuff-native install failed (exit $status); see $OUT/native-install.txt"
-            ;;
-    esac
+    # The marker is written by the install script right before it exits, so it
+    # is the reliable signal; the exit code is not, because `adb exec-in` has
+    # returned 0 for a failed remote script before.
+    local blocker
+    blocker=$(sed -n 's/^NATIVE INSTALL BLOCKED: //p' "$OUT/native-install.txt" | tail -n 1)
+
+    if [ -n "$blocker" ]; then
+        NATIVE_READY=0
+        NATIVE_REASON=$blocker
+        log "NATIVE CHECK: FOLLOW-UP -- $NATIVE_REASON (install exit $status)"
+    else
+        case $status in
+            0)
+                grep -q 'NATIVE INSTALL COMPLETE' "$OUT/native-install.txt" \
+                    || die "the Termux install exited 0 without running freebuff-native --check"
+                NATIVE_READY=1
+                NATIVE_REASON="freebuff-native --check exited 0"
+                log "freebuff-native is installed and --check passed"
+                ;;
+            124)
+                NATIVE_READY=0
+                NATIVE_REASON="the x86_64 install exceeded its ${NATIVE_TIMEOUT}s budget"
+                log "NATIVE CHECK: FOLLOW-UP -- $NATIVE_REASON"
+                ;;
+            *)
+                die "the x86_64 freebuff-native install failed (exit $status); see $OUT/native-install.txt"
+                ;;
+        esac
+    fi
 }
 
 install_app() {
