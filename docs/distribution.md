@@ -95,7 +95,8 @@ Before a submission:
 
 - ~~build it and run it on a device~~: CI compiles it, and `test/android-e2e.py`
   runs four instrumentation tests against a real Termux;
-- ~~add screenshots~~: the e2e run captures them from the device;
+- ~~add screenshots~~: the e2e run records the flow with screenstream and can
+  still write the fastlane stills (`--screenshots`);
 - ~~tag the release~~: done, `android-v0.1.0`;
 - ~~submit~~: merge request <https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58019>
   passed every job (`fdroid lint`, schema, `fdroid build`, `check apk`) but was

@@ -3,21 +3,36 @@
 
 The test itself is an instrumentation test (android/app/src/androidTest): it does
 the clicking through accessibility, waits on accessibility events, and asserts
-what the app shows.  This script only handles what has to happen outside the app
-under test: install the APKs, run `am instrument`, collect the screenshots.
+what the app shows.  This script handles what has to happen outside the app
+under test: install the APKs, start a screenstream recording, run
+`am instrument`, and keep the MP4, the UI files and one frame per test in a
+single run directory.
 
     python3 test/android-e2e.py [--apk PATH] [--test-apk PATH]
                                 [--serial SERIAL] [--screenshots DIR]
+                                [--run-dir DIR] [--screenstream-apk PATH]
+                                [--screenstream-version VERSION]
+                                [--screenstream-sha256 SHA256]
                                 [--require-device] [--skip-native]
+
+Every run records with screenstream.  The instrumentation writes a marker per
+test through screenstream's `ui_marker` control call, so `run.json` maps
+`SetupFlowTest#...` to a `device_ns` and a frame under `frames/`.  The APK and
+its SHA-256 are pinned to the screenstream 0.5.1 release; set SCREENSTREAM_APK
+(or --screenstream-apk) to a downloaded copy.
 
 Exit codes: 0 pass, 1 failure, 77 skip (no adb, no device, no Termux, no APKs).
 With --require-device a skip is reported as a failure instead of 77.
 """
 
 import argparse
+import json
+import os
 import re
 import subprocess
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 PACKAGE = "io.github.mbanucu.freebuffnative"
@@ -32,7 +47,18 @@ UI_ONLY_CLASSES = ",".join((
     TEST_CLASS + "#aMainScreenOffersTheThreeActions",
     TEST_CLASS + "#bConsentDialogStatesTheDownload",
 ))
-REMOTE_SHOTS = "/sdcard/Android/data/" + PACKAGE + "/files/screenshots"
+REMOTE_FILES = "/sdcard/Android/data/" + PACKAGE + "/files"
+REMOTE_SHOTS = REMOTE_FILES + "/screenshots"
+
+# screenstream 0.5.1: the APK the run helper records with.  The release page
+# carries the same value in screenstream-0.5.1.apk.sha256.  The Python helper
+# defaults to the 0.4.0 pin, so both the version and the SHA are passed
+# explicitly.
+SCREENSTREAM_VERSION = "0.5.1"
+SCREENSTREAM_SHA256 = "93839572e162f6081d6440333793b26576bb2f513bf45bc338583fd4c3efddba"
+SCREENSTREAM_URL = ("https://github.com/MBanucu/screenstream/releases/download/"
+                    "v%s/screenstream-%s.apk" %
+                    (SCREENSTREAM_VERSION, SCREENSTREAM_VERSION))
 
 
 class Skip(Exception):
@@ -73,10 +99,17 @@ class Device:
             return self.adb("install", str(path))
 
 
-def instrument(device, class_name, label=None):
+def instrument(device, class_name, label=None, run_tag=None):
     """Run one test class; return (ok, output). The runner output is verbose."""
     name = label or class_name.rsplit(".", 1)[-1]
-    out = device.shell("am instrument -w -r -e class '%s' %s" % (class_name, RUNNER))
+    extra = ""
+    if run_tag:
+        # The instrumentation reads this in ScreenstreamRule and writes its
+        # marks to <external files>/screenstream-<tag>.tsv.  A tag per host run
+        # keeps two runs on the same phone from mixing their marks.
+        extra = " -e screenstreamRun " + run_tag
+    out = device.shell("am instrument -w -r -e class '%s'%s %s"
+                       % (class_name, extra, RUNNER))
     passed = re.search(r"OK \((\d+) tests?\)", out)
     if passed and "FAILURES!!!" not in out and "INSTRUMENTATION_FAILED" not in out:
         say("  %s: %s test(s) passed" % (name, passed.group(1)))
@@ -86,6 +119,14 @@ def instrument(device, class_name, label=None):
     # workflow uploads as instrumentation evidence when the job fails.
     say(out)
     return False, out
+
+
+def test_count(output):
+    """How many tests the runner says it executed, pass or fail."""
+    match = re.search(r"OK \((\d+) tests?\)|Tests run: (\d+),", output)
+    if not match:
+        return 0
+    return int(match.group(1) or match.group(2))
 
 
 def adb_devices():
@@ -102,13 +143,161 @@ def adb_devices():
     return serials
 
 
+def remote_marks(run_tag):
+    return REMOTE_FILES + "/screenstream-" + run_tag + ".tsv"
+
+
+def parse_marks(text):
+    """Read the instrumentation's tab-separated marks.
+
+    One line is `kind<TAB>Class#method<TAB>device_ns<TAB>n<TAB>revision`.
+    A line without a numeric device_ns is not a mark (the instrumentation
+    writes nothing when screenstream is not recording), so it is ignored.
+    """
+    marks = []
+    for line in text.splitlines():
+        fields = line.rstrip("\r").split("\t")
+        if len(fields) < 3:
+            continue
+        kind, name, raw_ns = fields[0], fields[1], fields[2]
+        if kind not in ("start", "failed") or not name or not raw_ns.isdigit():
+            continue
+        mark = {"kind": kind, "name": name, "device_ns": int(raw_ns)}
+        if len(fields) > 3 and fields[3].isdigit():
+            mark["n"] = int(fields[3])
+        if len(fields) > 4 and fields[4].isdigit():
+            mark["revision"] = int(fields[4])
+        marks.append(mark)
+    return marks
+
+
+def start_recording(device, run_dir, apk, version, sha256):
+    """Install the pinned screenstream APK and start one recording."""
+    try:
+        from screenstream_client.run import Run
+    except ImportError as error:
+        raise RuntimeError(
+            "screenstream-client is not installed; run `pip install "
+            "screenstream-client==%s` (import failed: %s)" % (version, error))
+
+    if not apk.is_file():
+        raise RuntimeError(
+            "missing the screenstream APK %s; download screenstream-%s.apk "
+            "from %s, set SCREENSTREAM_APK, or pass --screenstream-apk"
+            % (apk, version, SCREENSTREAM_URL))
+
+    run_dir.mkdir(parents=True, exist_ok=True)
+    say("  screenstream %s recording %s" % (version, run_dir))
+    run = Run(out=run_dir, serial=device.serial, apk=apk, version=version,
+              sha256=sha256, record=True, ui_record=True)
+    run.start()
+    return run
+
+
+def attach_marks(run, entries):
+    """Add the instrumentation's marks and one extracted frame per mark.
+
+    The host already has one clock: a mark's `device_ns` is the unchanged
+    `ui_marker` reply, and its position in the MP4 is `device_ns -
+    recording_from_ns`.  This function only puts the instrumentation's names
+    into the run's own document; it does not invent a timestamp.
+    """
+    doc_path = run.out / "run.json"
+    if not doc_path.is_file():
+        raise RuntimeError("no run.json in " + str(run.out))
+    doc = json.loads(doc_path.read_text(encoding="utf-8"))
+    base = doc.get("recording_from_ns")
+    if not isinstance(base, int) or base <= 0:
+        raise RuntimeError("run.json has no recording_from_ns; nothing was recorded")
+
+    frames = []
+    for entry in entries:
+        name = entry["name"] + ("#failed" if entry["kind"] == "failed" else "")
+        offset = entry["device_ns"] - base
+        mark = {
+            "name": name,
+            "device_ns": entry["device_ns"],
+            "offset_ns": offset,
+            "offset_ms": offset / 1e6,
+            "revision": entry.get("revision"),
+            "n": entry.get("n"),
+            "at": datetime.now(timezone.utc).isoformat(
+                timespec="seconds").replace("+00:00", "Z"),
+            "note": "instrumentation " + entry["kind"],
+            "frame": None,
+        }
+        try:
+            frame = run.mark_frame(mark)
+        except Exception as error:  # FrameError, or a missing extractor
+            mark["frame_error"] = str(error)
+        else:
+            mark["frame"] = str(frame.relative_to(run.out))
+            frames.append(mark["frame"])
+        doc.setdefault("marks", []).append(mark)
+
+    doc.setdefault("artifacts", {})["frames"] = frames
+    doc_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
+                        encoding="utf-8")
+    return doc
+
+
+def verify_recording(run, doc):
+    """Fail closed when the recording is not the evidence the issue asks for."""
+    problems = []
+    mp4 = run.out / "screen.mp4"
+    if not mp4.is_file() or mp4.stat().st_size == 0:
+        problems.append("missing screen.mp4")
+    if doc.get("source") != "screenstream":
+        problems.append("run.json source is %r, not 'screenstream'"
+                        % doc.get("source"))
+    if not isinstance(doc.get("recording_from_ns"), int) \
+            or doc["recording_from_ns"] <= 0:
+        problems.append("run.json has no recording_from_ns")
+    ui = (doc.get("artifacts") or {}).get("ui") or {}
+    if not any((run.out / name).is_file() for name in ui.values()):
+        problems.append("no UI recording file (index.csv/events.ndjson) arrived")
+    frames = (doc.get("artifacts") or {}).get("frames") or []
+    if not frames:
+        problems.append("no frames were extracted from the recording")
+    elif not all((run.out / name).is_file() for name in frames):
+        problems.append("a frame named in run.json is missing")
+    missing = [mark.get("name", "?") for mark in doc.get("marks", [])
+               if str(mark.get("note", "")).startswith("instrumentation")
+               and not mark.get("frame")]
+    if missing:
+        problems.append("no frame for " + ", ".join(missing))
+    if problems:
+        raise RuntimeError("the screenstream run is incomplete: "
+                           + "; ".join(problems))
+
+
+def collect_screenshots(device, directory):
+    """Copy the PNGs the tests wrote; --screenshots is the compatibility path."""
+    shots = Path(directory)
+    shots.mkdir(parents=True, exist_ok=True)
+    for name in device.shell("ls " + REMOTE_SHOTS).split():
+        if not name.endswith(".png"):
+            continue
+        data = device.adb("exec-out", "cat", REMOTE_SHOTS + "/" + name, binary=True)
+        (shots / name).write_bytes(data)
+        say("  shot " + str(shots / name))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apk", default="android/app/build/outputs/apk/debug/app-debug.apk")
     parser.add_argument("--test-apk",
                         default="android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk")
     parser.add_argument("--serial", default=None)
-    parser.add_argument("--screenshots", default=None)
+    parser.add_argument("--screenshots", default=None,
+                        help="also copy the PNGs the tests wrote (fastlane)")
+    parser.add_argument("--run-dir", default="out/android-e2e",
+                        help="screenstream run directory (default: out/android-e2e)")
+    parser.add_argument("--screenstream-apk", default=None,
+                        help="screenstream APK (default: $SCREENSTREAM_APK or "
+                             "out/screenstream-<version>.apk)")
+    parser.add_argument("--screenstream-version", default=SCREENSTREAM_VERSION)
+    parser.add_argument("--screenstream-sha256", default=SCREENSTREAM_SHA256)
     parser.add_argument("--require-device", action="store_true",
                         help="treat a skip (no device, Termux or APK) as a failure")
     parser.add_argument("--skip-native", action="store_true",
@@ -124,7 +313,16 @@ def main():
 
     apk = resolve(args.apk)
     test_apk = resolve(args.test_apk)
+    run_dir = resolve(args.run_dir)
+    screenstream_value = args.screenstream_apk or os.environ.get("SCREENSTREAM_APK")
+    if screenstream_value:
+        screenstream_apk = resolve(screenstream_value)
+    else:
+        screenstream_apk = root / "out" / ("screenstream-%s.apk"
+                                          % args.screenstream_version)
 
+    recorder = None
+    recording_error = None
     try:
         serials = adb_devices()
         if not serials:
@@ -143,32 +341,79 @@ def main():
         device.install(test_apk, TEST_PACKAGE)
         device.shell("pm grant %s com.termux.permission.RUN_COMMAND" % PACKAGE)
 
-        say("instrument: setup flow" + (" (UI and consent only)" if args.skip_native else ""))
-        ok_flow, _ = instrument(
-            device,
-            UI_ONLY_CLASSES if args.skip_native else TEST_CLASS,
-            "SetupFlowTest (UI/consent)" if args.skip_native else None)
-        if args.skip_native:
-            say("FOLLOW-UP: %s#cCheckReportsThroughTermux was not run; "
-                "the native install check is not covered by this run" % TEST_CLASS)
+        run_tag = time.strftime("%Y%m%d-%H%M%S") + "-" + str(os.getpid())
+        marks_path = remote_marks(run_tag)
+        device.shell("rm -f " + marks_path)
 
-        # Revoking a dangerous permission kills the app process, and the runner
-        # lives there, so the denial path is a separate run with the permission
-        # revoked before it starts.
-        say("instrument: denied permission")
-        device.shell("pm revoke %s com.termux.permission.RUN_COMMAND" % PACKAGE)
-        ok_denied, _ = instrument(device, DENIED_CLASS)
-        device.shell("pm grant %s com.termux.permission.RUN_COMMAND" % PACKAGE)
-        if args.screenshots:
-            shots = Path(args.screenshots)
-            shots.mkdir(parents=True, exist_ok=True)
-            for name in device.shell("ls " + REMOTE_SHOTS).split():
-                if not name.endswith(".png"):
-                    continue
-                data = device.adb("exec-out", "cat", REMOTE_SHOTS + "/" + name, binary=True)
-                (shots / name).write_bytes(data)
-                say("  shot " + str(shots / name))
+        recorder = start_recording(device, run_dir, screenstream_apk,
+                                   args.screenstream_version,
+                                   args.screenstream_sha256)
+        ok_flow = False
+        ok_denied = False
+        expected_marks = 0
+        try:
+            say("instrument: setup flow"
+                + (" (UI and consent only)" if args.skip_native else ""))
+            ok_flow, flow_output = instrument(
+                device,
+                UI_ONLY_CLASSES if args.skip_native else TEST_CLASS,
+                "SetupFlowTest (UI/consent)" if args.skip_native else None,
+                run_tag=run_tag)
+            expected_marks += test_count(flow_output)
+            if args.skip_native:
+                say("FOLLOW-UP: %s#cCheckReportsThroughTermux was not run; "
+                    "the native install check is not covered by this run" % TEST_CLASS)
 
+            # Revoking a dangerous permission kills the app process, and the
+            # runner lives there, so the denial path is a separate run with the
+            # permission revoked before it starts.
+            say("instrument: denied permission")
+            device.shell("pm revoke %s com.termux.permission.RUN_COMMAND" % PACKAGE)
+            ok_denied, denied_output = instrument(device, DENIED_CLASS,
+                                                 run_tag=run_tag)
+            expected_marks += test_count(denied_output)
+            device.shell("pm grant %s com.termux.permission.RUN_COMMAND" % PACKAGE)
+        finally:
+            if args.screenshots:
+                try:
+                    collect_screenshots(device, args.screenshots)
+                except Exception as error:
+                    say("  screenshots: " + str(error))
+            if recorder is not None:
+                try:
+                    recorder.stop()
+                except Exception as error:
+                    recording_error = str(error)
+                    say("  screenstream stop: " + recording_error)
+
+        artifact_error = None
+        if recorder is not None:
+            try:
+                marks = parse_marks(device.shell("cat " + marks_path))
+                if not marks:
+                    raise RuntimeError(
+                        "the instrumentation wrote no screenstream marks to "
+                        + marks_path)
+                names = {mark["name"] for mark in marks}
+                if len(names) < expected_marks:
+                    raise RuntimeError(
+                        "%d test(s) ran but only %d test name(s) were marked in "
+                        "%s: %s" % (expected_marks, len(names), marks_path,
+                                    ", ".join(sorted(names)) or "none"))
+                doc = attach_marks(recorder, marks)
+                verify_recording(recorder, doc)
+                say("  screenstream: %d test mark(s), %d frame(s) in %s"
+                    % (len(marks), len(doc.get("artifacts", {}).get("frames", [])),
+                       run_dir))
+            except RuntimeError as error:
+                artifact_error = str(error)
+                say("FAIL: " + artifact_error)
+            finally:
+                device.shell("rm -f " + marks_path)
+
+        if recording_error or artifact_error:
+            say("\nFAIL: the screenstream recording is incomplete")
+            return 1
         if not (ok_flow and ok_denied):
             say("\ndiagnostics: last 40 log lines")
             say(device.shell("logcat -d -t 40 -s FreebuffNative:I AndroidRuntime:E"))

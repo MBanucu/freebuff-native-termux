@@ -12,6 +12,7 @@ import androidx.test.uiautomator.Until;
 
 import org.junit.Before;
 import org.junit.FixMethodOrder;
+import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.MethodSorters;
@@ -40,6 +41,9 @@ public final class SetupFlowTest {
 
     private UiDevice device;
 
+    @Rule
+    public final ScreenstreamRule screenstream = new ScreenstreamRule();
+
     @Before
     public void openApp() throws Exception {
         device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
@@ -47,6 +51,9 @@ public final class SetupFlowTest {
         device.executeShellCommand("am start -W -n " + PACKAGE + "/.MainActivity");
         assertTrue("the app starts and sees Termux",
                 device.wait(Until.hasObject(By.text("Termux is installed.")), 20_000));
+        // The app is on screen, so the frame at this mark shows the state the
+        // test starts from.  The host maps the test name to this device_ns.
+        screenstream.markTest();
     }
 
     @Test
@@ -70,6 +77,9 @@ public final class SetupFlowTest {
         assertTrue("the source is named", text.contains("install.sh"));
         shot("02-consent.png");
 
+        // This dialog is this app's own window, so it is in the accessibility
+        // tree UiAutomator already owns; only the system permission dialog is
+        // dispatched through screenstream's ui_sequence.
         device.findObject(By.text("CANCEL")).click();
         assertTrue("cancel closes the dialog",
                 device.wait(Until.gone(By.text("Download about 540 MB?")), SHORT));

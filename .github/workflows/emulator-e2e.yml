@@ -7,7 +7,9 @@ name: emulator-e2e
 # XPLORE 2. The exact-device aarch64 run remains the release gate.
 #
 # The job fails on a missing emulator, a missing Termux, a refused package or
-# exit 77 from test/android-e2e.py; a skip is never green. See "Emulator
+# exit 77 from test/android-e2e.py; a skip is never green. The instrumentation
+# run is recorded with screenstream: the MP4, run.json, the UI files and one
+# frame per test are uploaded with the rest of the evidence. See "Emulator
 # coverage" in README.md.
 
 on:
@@ -65,6 +67,42 @@ jobs:
           path: ~/.cache/freebuff-native-e2e/termux-app_v0.118.3+github-debug_universal.apk
           key: termux-app-v0.118.3-github-debug-universal
 
+      # screenstream records the instrumentation run. The client is the PyPI
+      # package that carries the run helper; the APK is the pinned 0.5.1 release
+      # (the same SHA is in test/android-e2e.py) and ffmpeg extracts the
+      # per-test frames from the MP4. The APK is cached; a corrupt cache entry
+      # is discarded and fetched again.
+      - name: Cache the screenstream APK
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/freebuff-native-e2e/screenstream-0.5.1.apk
+          key: screenstream-0.5.1-apk
+
+      - name: Install the screenstream client
+        run: |
+          python3 -m pip install --target "$RUNNER_TEMP/screenstream-client" \
+            --break-system-packages --no-cache-dir "screenstream-client==0.5.1"
+          echo "PYTHONPATH=$RUNNER_TEMP/screenstream-client${PYTHONPATH:+:$PYTHONPATH}" \
+            >>"$GITHUB_ENV"
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+
+      - name: Fetch the screenstream APK
+        run: |
+          apk="$HOME/.cache/freebuff-native-e2e/screenstream-0.5.1.apk"
+          sha="93839572e162f6081d6440333793b26576bb2f513bf45bc338583fd4c3efddba"
+          if [ ! -s "$apk" ] || ! echo "$sha  $apk" | sha256sum -c - >/dev/null 2>&1; then
+            mkdir -p "$(dirname "$apk")"
+            rm -f "$apk"
+            curl -fL --retry 3 --connect-timeout 20 -o "$apk.part" \
+              "https://github.com/MBanucu/screenstream/releases/download/v0.5.1/screenstream-0.5.1.apk"
+            mv "$apk.part" "$apk"
+          fi
+          echo "$sha  $apk" | sha256sum -c -
+          echo "SCREENSTREAM_APK=$apk" >>"$GITHUB_ENV"
+
       # The KVM rule the emulator action needs on GitHub's Linux runners.
       - name: Enable KVM
         run: |
@@ -93,12 +131,11 @@ jobs:
           # NATIVE_CHECK inside the script, so no shell state has to survive.
           script: bash ci/emulator-e2e.sh
 
-      # A missing emulator, a missing Termux, a failed install or a failed
-      # instrumentation run must leave the logs, instrumentation output and
-      # screenshots inspectable.
-      # Always, not only on failure: native-check.txt is the record of whether
-      # the x86_64 install passed or is a follow-up, and native-install.txt is
-      # the only place a timeout shows where it stopped.
+      # The recording, its run.json, the UI files and the per-test frames are the
+      # primary evidence; instrumentation output and logs travel with them. The
+      # artifact is uploaded Always, not only on failure: native-check.txt is the
+      # record of whether the x86_64 install passed or is a follow-up, and
+      # native-install.txt is the only place a timeout shows where it stopped.
       - name: Upload the emulator evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -107,3 +144,16 @@ jobs:
           path: out/emulator/
           if-no-files-found: warn
           retention-days: 7
+
+      # A failing job gets one click from the summary to the artifact; the
+      # recording is the first thing to open when a test failed.
+      - name: Point at the screenstream run
+        if: always()
+        run: |
+          echo "### screenstream run" >>"$GITHUB_STEP_SUMMARY"
+          echo "" >>"$GITHUB_STEP_SUMMARY"
+          echo "The MP4, \`run.json\`, UI files and per-test frames are in the" \
+            "\`emulator-e2e-${GITHUB_RUN_ID}\` artifact." >>"$GITHUB_STEP_SUMMARY"
+          echo "" >>"$GITHUB_STEP_SUMMARY"
+          echo "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            >>"$GITHUB_STEP_SUMMARY"
