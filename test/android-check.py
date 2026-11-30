@@ -288,7 +288,7 @@ check("https://mbanucu.github.io/freebuff-native-termux/install.sh" in runner,
 
 fdroid = read(ROOT / "fdroiddata" / "io.github.mbanucu.freebuffnative.yml")
 check(fdroid.strip() != "", "the fdroiddata metadata exists")
-for key in ("Categories:", "License: MIT", "SourceCode:", "RepoType: git",
+for key in ("Categories:", "License: GPL-3.0-or-later", "SourceCode:", "RepoType: git",
             "Repo: https://github.com/MBanucu/freebuff-native-termux.git",
             "Builds:", "subdir: android", "AutoUpdateMode:",
             "UpdateCheckMode:", "MaintainerNotes:"):
@@ -338,7 +338,7 @@ check(0 < len(short) <= 80, "the short description fits 80 characters", len(shor
 check(200 < len(full) <= 4000, "the full description fits 4000 characters", len(full))
 check(title == strings.get("app_name", ""),
       "the listing title matches the app name", title)
-check("MIT" in full and "Apache-2.0" in full,
+check("GPL-3.0-or-later" in full and "Apache-2.0" in full,
       "the description states the licenses")
 
 sys.exit(1 if failed else 0)
