@@ -2,7 +2,7 @@
 .selftest*/
 *.bak
 
-# Emulator e2e output (logs, screenshots, instrumentation)
+# Emulator e2e output (logs, screenstream recordings, frames, instrumentation)
 out/
 
 # Packaging output

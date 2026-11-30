@@ -11,6 +11,7 @@ import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
 
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -31,6 +32,9 @@ public final class DeniedPermissionTest {
 
     private UiDevice device;
 
+    @Rule
+    public final ScreenstreamRule screenstream = new ScreenstreamRule();
+
     @Before
     public void openApp() throws Exception {
         device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
@@ -38,6 +42,7 @@ public final class DeniedPermissionTest {
         device.executeShellCommand("am start -W -n " + PACKAGE + "/.MainActivity");
         assertTrue("the app starts",
                 device.wait(Until.hasObject(By.text("Check setup")), 20_000));
+        screenstream.markTest();
     }
 
     @Test
@@ -47,7 +52,12 @@ public final class DeniedPermissionTest {
                 Until.findObject(By.text(Pattern.compile("(?i)allow"))), 10_000);
         assertNotNull("Android asks for Termux's permission", allow);
 
-        device.pressBack();
+        // The permission dialog is a platform window, so the recording's
+        // gesture surface dismisses it; UiAutomator's back is the fallback when
+        // screenstream is not recording.
+        if (!ScreenstreamRule.pressBack()) {
+            device.pressBack();
+        }
         assertTrue("the app explains the denial instead of failing silently",
                 device.wait(Until.hasObject(By.text("Permission needed")), 10_000));
         assertTrue("the explanation points at the app settings",

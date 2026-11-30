@@ -53,15 +53,22 @@ It boots a fresh API 35 `google_apis` `x86_64` AVD, installs the debuggable
 Termux universal APK, enables `allow-external-apps=true` through `run-as`,
 installs the x86_64 `freebuff-native` package (the release `.deb`, with the APT
 installer as a fallback), installs the app and androidTest APKs, and runs
-`test/android-e2e.py --screenshots`.
+`test/android-e2e.py`.  The run is recorded with screenstream: the MP4,
+`run.json`, the UI event/snapshot files and one frame per test are kept in
+`out/emulator/screenstream` and uploaded with the rest of the evidence.  The
+test runner connects UiAutomation without suppressing screenstream's
+accessibility recorder; each mark names its clock (`ui_marker`, or
+`device_elapsed` when the control call failed and the test process's clock
+stood in), and a failed mark carries the raw reply or exception.
 
 This is **x86_64 compatibility coverage, not the verified target.** A missing
 emulator, a missing Termux, a failed native install or a `test/android-e2e.py`
 exit 77 fails the job; a skip is never green. The 540 MB native install has a
 bounded budget: if it exceeds that budget, the UI, consent and denied-permission
 tests still run, and `native-check.txt` records the native check as an explicit
-follow-up rather than a pass. Logs, instrumentation output and screenshots are
-uploaded on failure.
+follow-up rather than a pass. Logs, instrumentation output, the recording and
+its per-test frames are uploaded on every run, and the job summary links the
+artifact.
 
 The release gate remains the self-hosted exact-device **aarch64** run on the
 Blackview XPLORE 2 (Dimensity 8300, DokeOS). An SDK emulator cannot reproduce
@@ -171,14 +178,16 @@ bash test/repo-test.sh        # apt repo: indexes, Release, signing, freebuff-re
 bash test/tur-test.sh         # TUR recipe: its install step, in a throwaway prefix
 bash test/android-test.sh     # Android: manifest, resources, F-Droid metadata
 python3 test/test_emulator_e2e.py  # emulator wrapper: fake adb, exit-77 handling
-python3 test/android-e2e.py   # Android, on a device: installs and drives the app
+python3 test/android-e2e.py   # Android, on a device: records and drives the app
 bash ci/emulator-e2e.sh --preflight  # hosted-emulator preflight, no AVD booted
 ```
 
 `test/android-e2e.py` exits 77 when it has no device, no Termux or no APKs. That
 is convenient by hand and wrong in post-merge CI: `ci/emulator-e2e.sh` passes
 `--require-device` and still treats a 77 as a failure, and the deviceless tests
-exercise both halves of that rule.
+exercise both halves of that rule.  Recording needs `screenstream-client==0.5.1`
+(`pip install`) and the matching APK (`SCREENSTREAM_APK`); the script refuses to
+fall back to stills when the recorder is unavailable.
 
 Each installer test builds a throwaway prefix under `mktemp -d` with a stub
 glibc loader that asserts the binary it was handed exists, so the suite

@@ -94,26 +94,47 @@ The test drives the app through accessibility on a real device, so it asserts
 what a user would see:
 
 ```bash
+pip install screenstream-client==0.5.1
+# frame extraction from the MP4 uses ffmpeg; install it if it is not present
+mkdir -p out
+curl -fL -o out/screenstream-0.5.1.apk \
+    https://github.com/MBanucu/screenstream/releases/download/v0.5.1/screenstream-0.5.1.apk
+export SCREENSTREAM_APK=$PWD/out/screenstream-0.5.1.apk
 python3 test/android-e2e.py --apk android/app/build/outputs/apk/debug/app-debug.apk \
     --test-apk android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
+    --run-dir out/android-e2e \
     --screenshots android/fastlane/metadata/android/en-US/images/phoneScreenshots
 ```
 
-It installs both APKs, runs `SetupFlowTest` (buttons, consent dialog, a real
-RUN_COMMAND round trip through Termux), then revokes the permission and runs
-`DeniedPermissionTest` in a second pass, because revoking kills the app process
-and the runner with it. Every wait is an accessibility event; the whole run takes
-about 20 seconds, most of which is installing the APKs.
+It installs both APKs, starts a screenstream recording, runs `SetupFlowTest`
+(buttons, consent dialog, a real RUN_COMMAND round trip through Termux), then
+revokes the permission and runs `DeniedPermissionTest` in a second pass, because
+revoking kills the app process and the runner with it. Every wait is an
+accessibility event; the UI part takes about 20 seconds, while installing the
+APKs and the recorder dominates the wall clock.
+
+The run directory holds the evidence: `screen.mp4`, `run.json`,
+`screen.frames.csv`, the UI recorder's `index.csv`/`events.ndjson`/snapshots,
+and `frames/<test>.png` (the `#` in a test name becomes `_`). The
+instrumentation writes a `ui_marker` mark per test, so `run.json` maps
+`SetupFlowTest#...` to the reply's `device_ns`; a failed test also gets a
+`#failed` mark and frame. The permission dialog is a platform window, so
+`DeniedPermissionTest` dismisses it through screenstream's `ui_sequence back`
+and only falls back to `UiDevice.pressBack()` when no recording is active; the
+in-app buttons, consent dialog and assertions stay in UiAutomator.
+`--screenshots` remains the compatibility flag for refreshing the fastlane
+images; the frames are the run's primary post-run artifact.
 
 ### Emulator coverage
 
 `.github/workflows/emulator-e2e.yml` runs the same flow after a merge on an API
 35 x86_64 AVD: a debuggable Termux with `allow-external-apps=true`, the x86_64
-`freebuff-native` package, and `test/android-e2e.py --screenshots`. It is
+`freebuff-native` package, and `test/android-e2e.py`. It is
 **compatibility coverage, not the release gate**; the exact aarch64 device run
 remains the verified target. The job fails on a missing emulator, a missing
 Termux or exit 77, and records the native check as a follow-up when the 540 MB
-download does not fit its budget.
+download does not fit its budget. The screenstream run is uploaded as part of
+the `emulator-e2e-<run id>` artifact on every run.
 
 ## Layout
 
@@ -123,6 +144,8 @@ android/
 ├── app/src/main/java/…/MainActivity.java    status, consent, TermuxCommand
 ├── app/src/main/java/…/RunCommandReceiver.java  formats the parsed result
 ├── app/src/androidTest/java/…/SetupFlowTest.java  the end-to-end test
+├── app/src/androidTest/java/…/DeniedPermissionTest.java  the denial path
+├── app/src/androidTest/java/…/ScreenstreamRule.java  test marks and ui_sequence
 ├── app/src/main/res/…                   strings, theme, vector icon
 ├── fastlane/metadata/android/en-US/     F-Droid listing text and changelog
 ├── gradle/libs.versions.toml            the only place AGP/SDK/version/test deps live
@@ -133,9 +156,10 @@ android/
 
 ## F-Droid submission checklist
 
-1. ~~Build and run it on a device.~~ Done; the test APK and the screenshots are
-   produced by `test/android-e2e.py`.
-2. ~~Add screenshots.~~ Done — they are captured by the test, not mocked up.
+1. ~~Build and run it on a device.~~ Done; `test/android-e2e.py` records the
+   flow and its frames with screenstream.
+2. ~~Add screenshots.~~ Done — the recording supplies the per-test frames; the
+   fastlane stills come from the same run via `--screenshots`, not mock-ups.
 3. Tag the release that contains this app and point `Update Check Mode` at tags.
 4. Open a merge request against `fdroiddata` with `builds`/`srclibs` for this
    repo, `subdir=android`, and `gradle=yes`.

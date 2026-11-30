@@ -312,5 +312,166 @@ class AndroidE2ESkipTests(unittest.TestCase):
         self.assertIn("--require-device", done.stdout)
 
 
+class AndroidE2ERecordingTests(unittest.TestCase):
+    @staticmethod
+    def module():
+        spec = importlib.util.spec_from_file_location("android_e2e", E2E)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    class FakeRun:
+        """Only the two members attach_marks and verify_recording use."""
+
+        def __init__(self, out):
+            self.out = Path(out)
+
+        def mark_frame(self, mark):
+            name = mark["name"].replace("#", "_")
+            frame = self.out / "frames" / (name + ".png")
+            frame.parent.mkdir(parents=True, exist_ok=True)
+            frame.write_bytes(b"png\n")
+            return frame
+
+    def test_marks_keep_the_device_clock_and_get_one_frame_each(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            (out / "screen.mp4").write_bytes(b"mp4\n")
+            (out / "index.csv").write_text("n,device_ns\n", encoding="utf-8")
+            (out / "run.json").write_text(json.dumps({
+                "source": "screenstream",
+                "recording_from_ns": 1_000,
+                "artifacts": {"ui": {"index": "index.csv"}},
+            }), encoding="utf-8")
+            run = self.FakeRun(out)
+            doc = self.module().attach_marks(run, [
+                {"kind": "start", "name": "SetupFlowTest#a", "device_ns": 1_500,
+                 "n": 3, "revision": 7},
+                {"kind": "failed", "name": "SetupFlowTest#a", "device_ns": 2_000},
+            ])
+            self.assertEqual([500, 1_000],
+                             [mark["offset_ns"] for mark in doc["marks"]])
+            self.assertEqual("instrumentation start", doc["marks"][0]["note"])
+            self.assertEqual("SetupFlowTest#a#failed", doc["marks"][1]["name"])
+            self.assertEqual("ui_marker", doc["clock"])
+            self.assertEqual(["ui_marker", "ui_marker"],
+                             [mark["clock"] for mark in doc["marks"]])
+            self.assertEqual(2, len(doc["artifacts"]["frames"]))
+            for name in doc["artifacts"]["frames"]:
+                self.assertTrue((out / name).is_file())
+            self.module().verify_recording(run, doc)
+
+    def test_a_fallback_mark_names_the_device_elapsed_clock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            (out / "screen.mp4").write_bytes(b"mp4\n")
+            (out / "index.csv").write_text("n,device_ns\n", encoding="utf-8")
+            (out / "run.json").write_text(json.dumps({
+                "source": "screenstream",
+                "recording_from_ns": 1_000,
+                "artifacts": {"ui": {"index": "index.csv"}},
+            }), encoding="utf-8")
+            doc = self.module().attach_marks(self.FakeRun(out), [
+                {"kind": "start", "name": "SetupFlowTest#a", "device_ns": 1_500,
+                 "clock": "device_elapsed"},
+                {"kind": "failed", "name": "SetupFlowTest#a", "device_ns": 2_000,
+                 "clock": "ui_marker"},
+            ])
+            self.assertEqual("mixed", doc["clock"])
+            self.assertEqual(["device_elapsed", "ui_marker"],
+                             [mark["clock"] for mark in doc["marks"]])
+
+    def test_verify_recording_fails_closed_without_an_mp4(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            (out / "index.csv").write_text("n,device_ns\n", encoding="utf-8")
+            (out / "run.json").write_text(json.dumps({
+                "source": "screenstream",
+                "recording_from_ns": 1_000,
+                "artifacts": {"ui": {"index": "index.csv"}},
+            }), encoding="utf-8")
+            with self.assertRaises(RuntimeError) as failed:
+                self.module().verify_recording(self.FakeRun(out), {
+                    "source": "screenstream",
+                    "recording_from_ns": 1_000,
+                    "artifacts": {"ui": {"index": "index.csv"}},
+                })
+            self.assertIn("missing screen.mp4", str(failed.exception))
+
+    def test_the_instrumentation_mark_parser_keeps_names_and_the_device_clock(self):
+        marks = self.module().parse_marks(
+            "start\tSetupFlowTest#aMainScreenOffersTheThreeActions\t100\t3\t7\n"
+            "failed\tSetupFlowTest#aMainScreenOffersTheThreeActions\t200\t\t\n"
+            "start\tDeniedPermissionTest#asks\t300\t\t\tdevice_elapsed\n"
+            "not a mark\n")
+        self.assertEqual(3, len(marks))
+        self.assertEqual("start", marks[0]["kind"])
+        self.assertEqual("SetupFlowTest#aMainScreenOffersTheThreeActions",
+                         marks[0]["name"])
+        self.assertEqual(100, marks[0]["device_ns"])
+        self.assertEqual(3, marks[0]["n"])
+        self.assertEqual(7, marks[0]["revision"])
+        self.assertEqual("ui_marker", marks[0]["clock"])
+        self.assertEqual("failed", marks[1]["kind"])
+        self.assertNotIn("n", marks[1])
+        self.assertEqual("ui_marker", marks[1]["clock"])
+        self.assertEqual("device_elapsed", marks[2]["clock"])
+
+    def test_a_diagnostic_row_is_not_a_mark_but_names_the_cause(self):
+        text = (
+            "diag\tSetupFlowTest#a\tui_marker failed: "
+            "java.lang.IllegalStateException: Could not find provider\n"
+            "start\tSetupFlowTest#a\t100\t\t\tdevice_elapsed\n")
+        module = self.module()
+        self.assertEqual(
+            ["SetupFlowTest#a: ui_marker failed: java.lang.IllegalStateException: "
+             "Could not find provider"],
+            module.parse_diagnostics(text))
+        self.assertEqual(1, len(module.parse_marks(text)))
+
+    def test_a_line_without_a_device_clock_is_not_a_mark(self):
+        marks = self.module().parse_marks(
+            "start\tSetupFlowTest#aMainScreenOffersTheThreeActions\tunknown\n"
+            "start\tDeniedPermissionTest#asks\t\n")
+        self.assertEqual([], marks)
+
+    def test_the_instrumentation_uses_the_non_suppressing_runner(self):
+        module = self.module()
+        self.assertEqual(
+            "io.github.mbanucu.freebuffnative.test/"
+            "io.github.mbanucu.freebuffnative.ScreenstreamTestRunner",
+            module.RUNNER)
+        gradle = (ROOT / "android" / "app" / "build.gradle.kts").read_text(
+            encoding="utf-8")
+        self.assertIn(
+            '"io.github.mbanucu.freebuffnative.ScreenstreamTestRunner"', gradle)
+
+    def test_the_mark_bridge_captures_stderr_and_falls_back_to_the_device_clock(self):
+        source = (
+            ROOT / "android" / "app" / "src" / "androidTest" / "java"
+            / "io" / "github" / "mbanucu" / "freebuffnative"
+            / "ScreenstreamRule.java").read_text(encoding="utf-8")
+        self.assertIn("executeShellCommandRwe", source)
+        self.assertIn("SystemClock.elapsedRealtimeNanos()", source)
+        self.assertIn("device_elapsed", source)
+        self.assertIn('"diag\\t"', source)
+
+    def test_the_runner_count_is_read_from_pass_and_fail_output(self):
+        module = self.module()
+        self.assertEqual(3, module.test_count("OK (3 tests)\n"))
+        self.assertEqual(3, module.test_count(
+            "FAILURES!!!\nTests run: 3, Failures: 1\n"))
+        self.assertEqual(0, module.test_count("INSTRUMENTATION_FAILED: nothing"))
+
+    def test_the_python_pin_matches_the_workflow(self):
+        module = self.module()
+        workflow = (ROOT / ".github" / "workflows" / "emulator-e2e.yml").read_text(
+            encoding="utf-8")
+        self.assertEqual("0.5.1", module.SCREENSTREAM_VERSION)
+        self.assertIn(module.SCREENSTREAM_SHA256, workflow)
+        self.assertIn("screenstream-client==" + module.SCREENSTREAM_VERSION,
+                      workflow)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,8 +16,11 @@
 # budget the UI/consent/denied classes still run and the native check is
 # recorded as an explicit follow-up in native-check.txt, never as a pass.
 #
-# Artifacts (logs, instrumentation output, screenshots) are written under
-# $EMULATOR_OUT (default: out/emulator) and uploaded by the workflow on failure.
+# Artifacts are written under $EMULATOR_OUT (default: out/emulator) and
+# uploaded by the workflow on every run: logs, instrumentation output, and the
+# screenstream run directory (screen.mp4, run.json, the UI files and one frame
+# per test).  test/android-e2e.py records that directory itself; this wrapper
+# only points it at $OUT/screenstream.
 
 set -Eeuo pipefail
 
@@ -95,6 +98,10 @@ Usage: bash ci/emulator-e2e.sh [options]
 
 Exit status: 0 only when the emulator gate and the selected instrumentation
 tests pass.  A skip (including test/android-e2e.py exit 77) is a failure.
+
+Environment: SCREENSTREAM_APK points at the screenstream 0.5.1 APK; the run is
+recorded into <out>/screenstream.  Without it the default out/screenstream-0.5.1.apk
+is used, and test/android-e2e.py fails rather than falling back to stills.
 EOF
 }
 
@@ -470,14 +477,23 @@ record_native_status() { # status reason
 }
 
 run_tests() {
+    # The screenstream APK is downloaded and pinned by the workflow and handed
+    # over in SCREENSTREAM_APK.  A manual run on an attached emulator can set
+    # the same variable.  test/android-e2e.py records the run by default.
     local -a cmd=(python3 "$ROOT/test/android-e2e.py" --require-device
         --apk "$APK" --test-apk "$TEST_APK"
-        --screenshots "$OUT/screenshots")
+        --run-dir "$OUT/screenstream")
+    if [ -n "${SERIAL:-}" ]; then
+        cmd+=(--serial "$SERIAL")
+    fi
+    if [ -n "${SCREENSTREAM_APK:-}" ]; then
+        cmd+=(--screenstream-apk "$SCREENSTREAM_APK")
+    fi
     if [ "$NATIVE_READY" -ne 1 ]; then
         cmd+=(--skip-native)
     fi
 
-    log "running test/android-e2e.py"
+    log "running test/android-e2e.py (screenstream recording in $OUT/screenstream)"
     local status
     set +e
     "${cmd[@]}" 2>&1 | tee "$OUT/instrumentation.txt"
