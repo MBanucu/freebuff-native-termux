@@ -14,7 +14,7 @@
 
 TERMUX_PKG_HOMEPAGE=https://github.com/MBanucu/freebuff-native-termux
 TERMUX_PKG_DESCRIPTION="Run the upstream Freebuff CLI on Termux through glibc, without proot"
-TERMUX_PKG_LICENSE="MIT"
+TERMUX_PKG_LICENSE="GPL-3.0-or-later"
 TERMUX_PKG_MAINTAINER="@MBanucu"
 TERMUX_PKG_VERSION="1.1.0"
 TERMUX_PKG_SRCURL="https://github.com/MBanucu/freebuff-native-termux/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz"

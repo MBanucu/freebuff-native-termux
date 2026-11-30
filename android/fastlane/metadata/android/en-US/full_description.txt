@@ -25,4 +25,4 @@ What gets downloaded, and from where:
 
 The app has no internet permission, no analytics, no accounts and no background work. It only talks to Termux, and only when you press a button.
 
-The package source, the installer, the shim and the issue notes are at https://github.com/MBanucu/freebuff-native-termux (MIT). freebuff itself is Apache-2.0 and is not redistributed here.
+The package source, the installer, the shim and the issue notes are at https://github.com/MBanucu/freebuff-native-termux (GPL-3.0-or-later). freebuff itself is Apache-2.0 and is not redistributed here.

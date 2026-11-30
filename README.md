@@ -246,5 +246,6 @@ run. The wrapper also exports `CODEBUFF_RG_PATH`, which covers code search.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The Freebuff binary is Apache-2.0 and is not
-redistributed here; `--download` fetches it from its official release.
+GPL-3.0-or-later — see [LICENSE](LICENSE). The Freebuff binary is Apache-2.0
+and is not redistributed here; `--download` fetches it from its official
+release.
