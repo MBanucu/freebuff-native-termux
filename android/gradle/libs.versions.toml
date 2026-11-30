@@ -2,9 +2,9 @@
 # this file ships with, so change the wrapper, the workflow and the fdroiddata
 # notes together with `agp`.
 #
-# The shipped app depends only on the Termux RUN_COMMAND integration modules
-# below; the four androidx.test libraries are androidTest-only and never enter
-# the APK.
+# The shipped app depends only on the pinned runtime modules below (the Termux
+# RUN_COMMAND integration and the accessible terminal view); the four
+# androidx.test libraries are androidTest-only and never enter the APK.
 
 [versions]
 # Keep this pair together: AGP 9.5.2 requires Gradle 9.6 or newer, and the
@@ -29,6 +29,11 @@ appVersionName = "0.1.0"
 termux-run-command = "0.1.0"
 termux-result = "0.1.0"
 
+# Native terminal view, published from MBanucu/android-accessible-terminal.
+# 0.3.0 is the first release with the read-only log mode this app uses
+# (setReadOnly, appendLine, setHistoryLimit, append).  GPL-3.0-or-later.
+android-accessible-terminal = "0.3.0"
+
 androidx-test-runner = "1.6.2"
 androidx-test-rules = "1.6.1"
 androidx-test-ext-junit = "1.2.1"
@@ -37,6 +42,7 @@ androidx-test-uiautomator = "2.3.0"
 [libraries]
 termux-run-command = { module = "io.github.mbanucu:termux-run-command", version.ref = "termux-run-command" }
 termux-result = { module = "io.github.mbanucu:termux-result", version.ref = "termux-result" }
+android-accessible-terminal = { module = "io.github.mbanucu:android-accessible-terminal", version.ref = "android-accessible-terminal" }
 
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
 androidx-test-rules = { module = "androidx.test:rules", version.ref = "androidx-test-rules" }

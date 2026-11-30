@@ -9,6 +9,9 @@
     <string name="action_check">Check setup</string>
     <string name="action_install">Set up freebuff-native</string>
     <string name="action_open">Open Termux</string>
+    <string name="action_copy_output">Copy output</string>
+    <string name="output_description">Command output</string>
+    <string name="output_copied">Output copied</string>
 
     <string name="hint">Setup runs in Termux, where you can watch it; the command is in the confirmation dialog first.
 

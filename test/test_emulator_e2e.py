@@ -283,7 +283,7 @@ class WrapperExitHandlingTests(unittest.TestCase):
 
 
 class AndroidE2ESkipTests(unittest.TestCase):
-    def test_the_ui_only_filter_names_the_two_native_free_methods(self):
+    def test_the_ui_only_filter_names_the_native_free_tests(self):
         spec = importlib.util.spec_from_file_location("android_e2e", E2E)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -291,6 +291,7 @@ class AndroidE2ESkipTests(unittest.TestCase):
                       module.UI_ONLY_CLASSES)
         self.assertIn("SetupFlowTest#bConsentDialogStatesTheDownload",
                       module.UI_ONLY_CLASSES)
+        self.assertIn("TerminalPaneTest", module.UI_ONLY_CLASSES)
         self.assertNotIn("cCheckReportsThroughTermux", module.UI_ONLY_CLASSES)
 
     def test_without_require_device_a_missing_device_is_a_77(self):

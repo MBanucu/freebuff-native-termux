@@ -13,8 +13,10 @@
 # gate remains the self-hosted aarch64 device run.  A missing emulator, a
 # missing Termux, a failed native install or test/android-e2e.py exit 77 fails
 # the run.  The 540 MB native install has a bounded budget; if it exceeds that
-# budget the UI/consent/denied classes still run and the native check is
-# recorded as an explicit follow-up in native-check.txt, never as a pass.
+# budget the UI/consent, log-pane and denied classes still run and the native
+# check is recorded as an explicit follow-up in native-check.txt, never as a
+# pass.  The log-pane class exercises a long output, scroll-back, copy-all,
+# selection copy and the accessibility rows on every run.
 #
 # Artifacts are written under $EMULATOR_OUT (default: out/emulator) and
 # uploaded by the workflow on every run: logs, instrumentation output, and the
@@ -89,8 +91,9 @@ Usage: bash ci/emulator-e2e.sh [options]
   --out DIR               artifact directory (default: out/emulator)
   --apk PATH              app APK (default: the Gradle build output)
   --test-apk PATH         androidTest APK (default: the Gradle build output)
-  --skip-native-check     do not install freebuff-native; run UI/consent/denied
-                          tests and record the native check as a follow-up
+  --skip-native-check     do not install freebuff-native; run UI/consent,
+                          log-pane and denied tests and record the native check
+                          as a follow-up
   --no-build              use the APKs already on disk
   --no-provision          do not install Termux, the package or the app
   --native-timeout SEC    budget for the native install (default: 720)
@@ -615,7 +618,7 @@ main() {
     if [ "$NATIVE_READY" -eq 1 ]; then
         log "ok (including the native install check)"
     else
-        log "ok (UI/consent/denied only; the native check is a follow-up, not a pass)"
+        log "ok (UI/consent/log-pane/denied only; the native check is a follow-up, not a pass)"
     fi
 }
 

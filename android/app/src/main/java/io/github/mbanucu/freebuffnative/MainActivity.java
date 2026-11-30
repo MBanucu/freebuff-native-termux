@@ -13,12 +13,16 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import io.github.mbanucu.terminal.TerminalView;
 import io.github.mbanucu.termux.TermuxChecks;
 import io.github.mbanucu.termux.TermuxCommand;
 import io.github.mbanucu.termux.TermuxContract;
@@ -44,7 +48,9 @@ public final class MainActivity extends Activity implements RunCommandReceiver.L
                     + " && freebuff-native --download";
 
     private TextView status;
-    private TextView output;
+    private TerminalView output;
+    private Button copyLog;
+    private boolean hasResult;
     private Runnable pending;
 
     @Override
@@ -104,13 +110,44 @@ public final class MainActivity extends Activity implements RunCommandReceiver.L
         hint.setTextIsSelectable(true);
         column.addView(hint);
 
-        output = new TextView(this);
-        output.setTypeface(Typeface.MONOSPACE);
-        output.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        output.setTextIsSelectable(true);
-        output.setPadding(dp(12), dp(12), dp(12), dp(12));
-        output.setBackgroundColor(0xFFF0F0F0);
+        copyLog = new Button(this);
+        copyLog.setText(R.string.action_copy_output);
+        copyLog.setAllCaps(false);
+        copyLog.setVisibility(View.GONE);
+        copyLog.setOnClickListener(v -> copyOutput());
+        LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        copyParams.gravity = Gravity.END;
+        copyParams.bottomMargin = dp(8);
+        copyLog.setLayoutParams(copyParams);
+        column.addView(copyLog);
+
+        // The command output is a read-only log pane, not an editor: AAT keeps
+        // the scrollback, selection copy and row nodes, and opens no keyboard.
+        output = new TerminalView(this);
+        output.setId(R.id.output_log);
+        output.setReadOnly(true);
+        output.setHistoryLimit(5000);
+        output.setAnnounceOutput(true);
+        output.setContentDescription(getString(R.string.output_description));
         output.setVisibility(View.GONE);
+        output.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(260)));
+        // The pane scrolls its own history; without this the page's ScrollView
+        // would take the vertical drag and the log could not scroll back.
+        output.setOnTouchListener((v, event) -> {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                if (v.getParent() != null) {
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                if (v.getParent() != null) {
+                    v.getParent().requestDisallowInterceptTouchEvent(false);
+                }
+            }
+            return false;
+        });
         column.addView(output);
 
         ScrollView scroll = new ScrollView(this);
@@ -234,9 +271,29 @@ public final class MainActivity extends Activity implements RunCommandReceiver.L
     @Override
     public void onCommandResult(String text) {
         Log.i(TAG, "result: " + text.replace("\n", " | "));
-        output.setText(text);
         output.setVisibility(View.VISIBLE);
+        copyLog.setVisibility(View.VISIBLE);
+        if (hasResult) {
+            // Separate two runs without dropping the earlier output: this is a
+            // log, so the previous check stays in the scrollback.
+            output.appendLine("");
+        }
+        hasResult = true;
+        // Termux output can carry CRLF; appendLine treats a trailing \r as the
+        // line break and would not add one, so normalise before splitting.
+        for (String line : text.replace("\r\n", "\n").split("\n", -1)) {
+            output.appendLine(line);
+        }
+        // New output follows the bottom unless the reader scrolled away; AAT
+        // announces the settled rows once instead of one event per line.
+        output.setAnnounceOutput(true);
         refresh();
+    }
+
+    private void copyOutput() {
+        copy(output.screenText());
+        copyLog.announceForAccessibility(getString(R.string.output_copied));
+        Toast.makeText(this, R.string.output_copied, Toast.LENGTH_SHORT).show();
     }
 
     // --- helpers -------------------------------------------------------------

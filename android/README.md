@@ -29,7 +29,9 @@ re-measuring.
   freebuff-native --download
   ```
 
-- Reports the result of `freebuff-native --check` in the app.
+- Reports the result of `freebuff-native --check` in a read-only terminal log
+  pane: scrollback, copy-all and selection copy, row nodes for accessibility,
+  and no keyboard.
 - Explains Termux's `allow-external-apps` setting when Termux refuses a command,
   and copies the fix to the clipboard.
 
@@ -61,19 +63,23 @@ cd android
 ```
 
 The results are `app-debug.apk` and `app-debug-androidTest.apk`. The shipped app
-has exactly two runtime dependencies, both pinned in
+has exactly three runtime dependencies, all pinned in
 `gradle/libs.versions.toml`:
 
 | module | version | purpose |
 | --- | --- | --- |
 | `io.github.mbanucu:termux-run-command` | `0.1.0` | builds and sends the Termux `RUN_COMMAND` intent, one-shot `PendingIntent` and result adapter |
 | `io.github.mbanucu:termux-result` | `0.1.0` | parses the result bundle Termux returns |
+| `io.github.mbanucu:android-accessible-terminal` | `0.3.0` | read-only terminal view for the installer/check log: scrollback, selection copy, accessibility rows, no IME |
 
-They are extracted from [MBanucu/termux-adb-bridge](https://github.com/MBanucu/termux-adb-bridge)
-v0.1.0 and published on Maven Central; both are MIT. Everything else is
-test-only: the AndroidX test runner and UI Automator never enter the app. See
-`../docs/termux-build.md` for the toolchain decision and configuration-cache
-measurements.
+The Termux modules are extracted from
+[MBanucu/termux-adb-bridge](https://github.com/MBanucu/termux-adb-bridge) v0.1.0
+and are MIT; the terminal view is from
+[MBanucu/android-accessible-terminal](https://github.com/MBanucu/android-accessible-terminal)
+and is GPL-3.0-or-later. All three are published on Maven Central. Everything
+else is test-only: the AndroidX test runner and UI Automator never enter the
+app. See `../docs/termux-build.md` for the toolchain decision and
+configuration-cache measurements.
 
 To install on a device:
 
@@ -107,7 +113,9 @@ python3 test/android-e2e.py --apk android/app/build/outputs/apk/debug/app-debug.
 ```
 
 It installs both APKs, starts a screenstream recording, runs `SetupFlowTest`
-(buttons, consent dialog, a real RUN_COMMAND round trip through Termux), then
+(buttons, consent dialog, a real RUN_COMMAND round trip through Termux) and
+`TerminalPaneTest` (a long log, scroll-back that holds the reader, exact
+copy-all and selection copy, accessibility rows and no editor node), then
 revokes the permission and runs `DeniedPermissionTest` in a second pass, because
 revoking kills the app process and the runner with it. Every wait is an
 accessibility event; the UI part takes about 20 seconds, while installing the
@@ -117,8 +125,9 @@ The run directory holds the evidence: `screen.mp4`, `run.json`,
 `screen.frames.csv`, the UI recorder's `index.csv`/`events.ndjson`/snapshots,
 and `frames/<test>.png` (the `#` in a test name becomes `_`). The
 instrumentation writes a `ui_marker` mark per test, so `run.json` maps
-`SetupFlowTest#...` to the reply's `device_ns`; a failed test also gets a
-`#failed` mark and frame. The permission dialog is a platform window, so
+`SetupFlowTest#...`/`TerminalPaneTest#...` to the reply's `device_ns`; a failed
+test also gets a `#failed` mark and frame. The permission dialog is a platform
+window, so
 `DeniedPermissionTest` dismisses it through screenstream's `ui_sequence back`
 and only falls back to `UiDevice.pressBack()` when no recording is active; the
 in-app buttons, consent dialog and assertions stay in UiAutomator.
@@ -144,6 +153,7 @@ android/
 ├── app/src/main/java/…/MainActivity.java    status, consent, TermuxCommand
 ├── app/src/main/java/…/RunCommandReceiver.java  formats the parsed result
 ├── app/src/androidTest/java/…/SetupFlowTest.java  the end-to-end test
+├── app/src/androidTest/java/…/TerminalPaneTest.java  log pane: long output, scroll, copy
 ├── app/src/androidTest/java/…/DeniedPermissionTest.java  the denial path
 ├── app/src/androidTest/java/…/ScreenstreamRule.java  test marks and ui_sequence
 ├── app/src/main/res/…                   strings, theme, vector icon
@@ -151,7 +161,7 @@ android/
 ├── gradle/libs.versions.toml            the only place AGP/SDK/version/test deps live
 ├── gradle/wrapper/                      Gradle 9.9.2 wrapper, pinned by sha256
 ├── local.properties.example             SDK location template (local.properties is gitignored)
-└── app/build.gradle.kts                 reads the catalog, Termux modules only
+└── app/build.gradle.kts                 reads the catalog, pinned runtime modules
 ```
 
 ## F-Droid submission checklist

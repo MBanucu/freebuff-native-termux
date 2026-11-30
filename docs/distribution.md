@@ -89,12 +89,14 @@ and has no path for them.
 
 `android/` is a setup companion, not a freebuff distribution. It detects Termux,
 shows the download budget, asks for consent, sends one command through
-`RUN_COMMAND`, and reports `--check` output back.
+`RUN_COMMAND`, and reports `--check` output back in a read-only terminal log
+pane with scrollback and copy.
 
 Before a submission:
 
 - ~~build it and run it on a device~~: CI compiles it, and `test/android-e2e.py`
-  runs four instrumentation tests against a real Termux;
+  runs six instrumentation tests against a real Termux, including the
+  read-only log pane's long output, scroll-back and copy paths;
 - ~~add screenshots~~: the e2e run records the flow with screenstream and can
   still write the fastlane stills (`--screenshots`);
 - ~~tag the release~~: done, `android-v0.1.0`;
