@@ -39,7 +39,7 @@ Setup companion for the freebuff-native Termux package. The app detects Termux,
 shows the download budget, asks for consent, and hands one command to Termux
 through RUN_COMMAND; it then reports the installer's own `--check` output.
 
-- Source: https://github.com/MBanucu/freebuff-native-termux (MIT), subdir `android`
+- Source: https://github.com/MBanucu/freebuff-native-termux (GPL-3.0-or-later), subdir `android`
 - Build: `gradle`, wrapper 9.9.2, AGP 9.5.2, build-tools 36.0.0, compileSdk 35,
   minSdk 24
 - No dependencies in the APK except the Termux integration modules

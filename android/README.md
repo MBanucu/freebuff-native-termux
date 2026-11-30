@@ -172,4 +172,4 @@ android/
 
 ## License
 
-MIT, same as the rest of the repository. See `../LICENSE`.
+GPL-3.0-or-later, same as the rest of the repository. See `../LICENSE`.

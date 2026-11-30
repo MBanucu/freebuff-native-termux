@@ -33,7 +33,7 @@ for field in TERMUX_PKG_HOMEPAGE TERMUX_PKG_DESCRIPTION TERMUX_PKG_LICENSE \
     TERMUX_PKG_SHA256 TERMUX_PKG_DEPENDS; do
     expect_contains "$recipe" "$field=" "the recipe sets $field"
 done
-expect_contains "$recipe" 'TERMUX_PKG_LICENSE="MIT"' 'the license is MIT'
+expect_contains "$recipe" 'TERMUX_PKG_LICENSE="GPL-3.0-or-later"' 'the license is GPL-3.0-or-later'
 expect_contains "$recipe" 'archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz' \
     'the source is the tagged archive'
 expect_contains "$recipe" 'TERMUX_PKG_EXCLUDED_ARCHES="arm, i686"' \

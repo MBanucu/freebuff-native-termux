@@ -1,6 +1,6 @@
 Categories:
   - Development
-License: MIT
+License: GPL-3.0-or-later
 AuthorName: Michael Banucu
 SourceCode: https://github.com/MBanucu/freebuff-native-termux
 IssueTracker: https://github.com/MBanucu/freebuff-native-termux/issues
@@ -32,8 +32,8 @@ Description: |-
   background work. It talks to Termux, and only when you press a button.
 
   The package source, installer, shim and issue notes are at
-  https://github.com/MBanucu/freebuff-native-termux (MIT). freebuff itself is
-  Apache-2.0 and is not redistributed here.
+  https://github.com/MBanucu/freebuff-native-termux (GPL-3.0-or-later).
+  freebuff itself is Apache-2.0 and is not redistributed here.
 
 RepoType: git
 Repo: https://github.com/MBanucu/freebuff-native-termux.git
