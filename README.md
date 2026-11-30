@@ -1,5 +1,7 @@
 # freebuff-native-termux
 
+![The Freebuff TUI in Termux: the block-letter Freebuff banner, a notice saying it may use data for AI training, the prompt "Enter a coding task or / for commands", and a footer naming the model](docs/images/tui-prompt.png)
+
 Run the Freebuff CLI natively inside Termux: glibc-runner plus the pristine
 upstream binary, on the Android kernel, with no proot and no ptrace.
 
