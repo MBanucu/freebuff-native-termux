@@ -17,9 +17,13 @@ single run directory.
 
 Every run records with screenstream.  The instrumentation writes a marker per
 test through screenstream's `ui_marker` control call, so `run.json` maps
-`SetupFlowTest#...` to a `device_ns` and a frame under `frames/`.  The APK and
-its SHA-256 are pinned to the screenstream 0.5.1 release; set SCREENSTREAM_APK
-(or --screenstream-apk) to a downloaded copy.
+`SetupFlowTest#...` to a `device_ns` and a frame under `frames/`.  If that call
+fails, the marker uses the test process's `SystemClock.elapsedRealtimeNanos()`
+(the same clock as the frame sidecar) and `run.json` records the source as
+`device_elapsed` instead of `ui_marker`; a raw reply or exception is kept in a
+`diag` row and printed, so a failed marker names its cause.  The APK and its
+SHA-256 are pinned to the screenstream 0.5.1 release; set SCREENSTREAM_APK (or
+--screenstream-apk) to a downloaded copy.
 
 Exit codes: 0 pass, 1 failure, 77 skip (no adb, no device, no Termux, no APKs).
 With --require-device a skip is reported as a failure instead of 77.
@@ -37,7 +41,7 @@ from pathlib import Path
 
 PACKAGE = "io.github.mbanucu.freebuffnative"
 TEST_PACKAGE = PACKAGE + ".test"
-RUNNER = TEST_PACKAGE + "/androidx.test.runner.AndroidJUnitRunner"
+RUNNER = TEST_PACKAGE + "/" + PACKAGE + ".ScreenstreamTestRunner"
 TEST_CLASS = PACKAGE + ".SetupFlowTest"
 DENIED_CLASS = PACKAGE + ".DeniedPermissionTest"
 # The two methods that need no freebuff-native installation.  They are the
@@ -150,9 +154,12 @@ def remote_marks(run_tag):
 def parse_marks(text):
     """Read the instrumentation's tab-separated marks.
 
-    One line is `kind<TAB>Class#method<TAB>device_ns<TAB>n<TAB>revision`.
-    A line without a numeric device_ns is not a mark (the instrumentation
-    writes nothing when screenstream is not recording), so it is ignored.
+    One line is `kind<TAB>Class#method<TAB>device_ns<TAB>n<TAB>revision<TAB>clock`.
+    `clock` is `ui_marker` for a snapshot reply and `device_elapsed` when the
+    control call failed and the test process's elapsed-realtime clock stood in.
+    A `diag` row carries the raw reply or exception instead of a mark; it is
+    read by parse_diagnostics and ignored here.  A line without a numeric
+    device_ns is not a mark.
     """
     marks = []
     for line in text.splitlines():
@@ -162,13 +169,31 @@ def parse_marks(text):
         kind, name, raw_ns = fields[0], fields[1], fields[2]
         if kind not in ("start", "failed") or not name or not raw_ns.isdigit():
             continue
-        mark = {"kind": kind, "name": name, "device_ns": int(raw_ns)}
+        clock = fields[5] if len(fields) > 5 else "ui_marker"
+        if clock not in ("ui_marker", "device_elapsed"):
+            clock = "ui_marker"
+        mark = {"kind": kind, "name": name, "device_ns": int(raw_ns),
+                "clock": clock}
         if len(fields) > 3 and fields[3].isdigit():
             mark["n"] = int(fields[3])
         if len(fields) > 4 and fields[4].isdigit():
             mark["revision"] = int(fields[4])
         marks.append(mark)
     return marks
+
+
+def parse_diagnostics(text):
+    """Read the raw replies/exceptions the instrumentation wrote beside marks.
+
+    These are what turn "no marks" into a cause: `content` writes provider
+    failures to stderr, and the mark bridge records them as `diag` rows.
+    """
+    diagnostics = []
+    for line in text.splitlines():
+        fields = line.rstrip("\r").split("\t")
+        if len(fields) >= 3 and fields[0] == "diag" and fields[1]:
+            diagnostics.append(fields[1] + ": " + fields[2])
+    return diagnostics
 
 
 def start_recording(device, run_dir, apk, version, sha256):
@@ -197,10 +222,12 @@ def start_recording(device, run_dir, apk, version, sha256):
 def attach_marks(run, entries):
     """Add the instrumentation's marks and one extracted frame per mark.
 
-    The host already has one clock: a mark's `device_ns` is the unchanged
-    `ui_marker` reply, and its position in the MP4 is `device_ns -
-    recording_from_ns`.  This function only puts the instrumentation's names
-    into the run's own document; it does not invent a timestamp.
+    A mark's `device_ns` is either the unchanged `ui_marker` reply or, when the
+    control call failed, this process's elapsed-realtime time; both are the
+    recording's clock, so its position in the MP4 is `device_ns -
+    recording_from_ns`.  The mark's `clock` names the source, and the run-level
+    `clock` summarises it (`mixed` if a run used both).  This function does not
+    invent a timestamp.
     """
     doc_path = run.out / "run.json"
     if not doc_path.is_file():
@@ -217,6 +244,7 @@ def attach_marks(run, entries):
         mark = {
             "name": name,
             "device_ns": entry["device_ns"],
+            "clock": entry.get("clock", "ui_marker"),
             "offset_ns": offset,
             "offset_ms": offset / 1e6,
             "revision": entry.get("revision"),
@@ -235,6 +263,9 @@ def attach_marks(run, entries):
             frames.append(mark["frame"])
         doc.setdefault("marks", []).append(mark)
 
+    clocks = {entry.get("clock", "ui_marker") for entry in entries}
+    if clocks:
+        doc["clock"] = next(iter(clocks)) if len(clocks) == 1 else "mixed"
     doc.setdefault("artifacts", {})["frames"] = frames
     doc_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
                         encoding="utf-8")
@@ -389,22 +420,29 @@ def main():
         artifact_error = None
         if recorder is not None:
             try:
-                marks = parse_marks(device.shell("cat " + marks_path))
+                text = device.shell("cat " + marks_path)
+                marks = parse_marks(text)
+                diagnostics = parse_diagnostics(text)
+                detail = ("; " + "; ".join(diagnostics)) if diagnostics else ""
                 if not marks:
                     raise RuntimeError(
                         "the instrumentation wrote no screenstream marks to "
-                        + marks_path)
+                        + marks_path + detail)
                 names = {mark["name"] for mark in marks}
                 if len(names) < expected_marks:
                     raise RuntimeError(
                         "%d test(s) ran but only %d test name(s) were marked in "
-                        "%s: %s" % (expected_marks, len(names), marks_path,
-                                    ", ".join(sorted(names)) or "none"))
+                        "%s: %s%s" % (expected_marks, len(names), marks_path,
+                                      ", ".join(sorted(names)) or "none",
+                                      detail))
                 doc = attach_marks(recorder, marks)
                 verify_recording(recorder, doc)
-                say("  screenstream: %d test mark(s), %d frame(s) in %s"
-                    % (len(marks), len(doc.get("artifacts", {}).get("frames", [])),
-                       run_dir))
+                say("  screenstream: %d test mark(s) on %s clock, %d frame(s) "
+                    "in %s" % (len(marks), doc.get("clock", "ui_marker"),
+                               len(doc.get("artifacts", {}).get("frames", [])),
+                               run_dir))
+                for diagnostic in diagnostics:
+                    say("  screenstream diagnostic: " + diagnostic)
             except RuntimeError as error:
                 artifact_error = str(error)
                 say("FAIL: " + artifact_error)

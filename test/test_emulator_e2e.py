@@ -353,10 +353,33 @@ class AndroidE2ERecordingTests(unittest.TestCase):
                              [mark["offset_ns"] for mark in doc["marks"]])
             self.assertEqual("instrumentation start", doc["marks"][0]["note"])
             self.assertEqual("SetupFlowTest#a#failed", doc["marks"][1]["name"])
+            self.assertEqual("ui_marker", doc["clock"])
+            self.assertEqual(["ui_marker", "ui_marker"],
+                             [mark["clock"] for mark in doc["marks"]])
             self.assertEqual(2, len(doc["artifacts"]["frames"]))
             for name in doc["artifacts"]["frames"]:
                 self.assertTrue((out / name).is_file())
             self.module().verify_recording(run, doc)
+
+    def test_a_fallback_mark_names_the_device_elapsed_clock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            (out / "screen.mp4").write_bytes(b"mp4\n")
+            (out / "index.csv").write_text("n,device_ns\n", encoding="utf-8")
+            (out / "run.json").write_text(json.dumps({
+                "source": "screenstream",
+                "recording_from_ns": 1_000,
+                "artifacts": {"ui": {"index": "index.csv"}},
+            }), encoding="utf-8")
+            doc = self.module().attach_marks(self.FakeRun(out), [
+                {"kind": "start", "name": "SetupFlowTest#a", "device_ns": 1_500,
+                 "clock": "device_elapsed"},
+                {"kind": "failed", "name": "SetupFlowTest#a", "device_ns": 2_000,
+                 "clock": "ui_marker"},
+            ])
+            self.assertEqual("mixed", doc["clock"])
+            self.assertEqual(["device_elapsed", "ui_marker"],
+                             [mark["clock"] for mark in doc["marks"]])
 
     def test_verify_recording_fails_closed_without_an_mp4(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -379,22 +402,59 @@ class AndroidE2ERecordingTests(unittest.TestCase):
         marks = self.module().parse_marks(
             "start\tSetupFlowTest#aMainScreenOffersTheThreeActions\t100\t3\t7\n"
             "failed\tSetupFlowTest#aMainScreenOffersTheThreeActions\t200\t\t\n"
+            "start\tDeniedPermissionTest#asks\t300\t\t\tdevice_elapsed\n"
             "not a mark\n")
-        self.assertEqual(2, len(marks))
+        self.assertEqual(3, len(marks))
         self.assertEqual("start", marks[0]["kind"])
         self.assertEqual("SetupFlowTest#aMainScreenOffersTheThreeActions",
                          marks[0]["name"])
         self.assertEqual(100, marks[0]["device_ns"])
         self.assertEqual(3, marks[0]["n"])
         self.assertEqual(7, marks[0]["revision"])
+        self.assertEqual("ui_marker", marks[0]["clock"])
         self.assertEqual("failed", marks[1]["kind"])
         self.assertNotIn("n", marks[1])
+        self.assertEqual("ui_marker", marks[1]["clock"])
+        self.assertEqual("device_elapsed", marks[2]["clock"])
+
+    def test_a_diagnostic_row_is_not_a_mark_but_names_the_cause(self):
+        text = (
+            "diag\tSetupFlowTest#a\tui_marker failed: "
+            "java.lang.IllegalStateException: Could not find provider\n"
+            "start\tSetupFlowTest#a\t100\t\t\tdevice_elapsed\n")
+        module = self.module()
+        self.assertEqual(
+            ["SetupFlowTest#a: ui_marker failed: java.lang.IllegalStateException: "
+             "Could not find provider"],
+            module.parse_diagnostics(text))
+        self.assertEqual(1, len(module.parse_marks(text)))
 
     def test_a_line_without_a_device_clock_is_not_a_mark(self):
         marks = self.module().parse_marks(
             "start\tSetupFlowTest#aMainScreenOffersTheThreeActions\tunknown\n"
             "start\tDeniedPermissionTest#asks\t\n")
         self.assertEqual([], marks)
+
+    def test_the_instrumentation_uses_the_non_suppressing_runner(self):
+        module = self.module()
+        self.assertEqual(
+            "io.github.mbanucu.freebuffnative.test/"
+            "io.github.mbanucu.freebuffnative.ScreenstreamTestRunner",
+            module.RUNNER)
+        gradle = (ROOT / "android" / "app" / "build.gradle.kts").read_text(
+            encoding="utf-8")
+        self.assertIn(
+            '"io.github.mbanucu.freebuffnative.ScreenstreamTestRunner"', gradle)
+
+    def test_the_mark_bridge_captures_stderr_and_falls_back_to_the_device_clock(self):
+        source = (
+            ROOT / "android" / "app" / "src" / "androidTest" / "java"
+            / "io" / "github" / "mbanucu" / "freebuffnative"
+            / "ScreenstreamRule.java").read_text(encoding="utf-8")
+        self.assertIn("executeShellCommandRwe", source)
+        self.assertIn("SystemClock.elapsedRealtimeNanos()", source)
+        self.assertIn("device_elapsed", source)
+        self.assertIn('"diag\\t"', source)
 
     def test_the_runner_count_is_read_from_pass_and_fail_output(self):
         module = self.module()

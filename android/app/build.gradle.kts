@@ -14,7 +14,10 @@ android {
         versionCode = libs.versions.appVersionCode.get().toInt()
         versionName = libs.versions.appVersionName.get()
         // Test-only: the instrumentation test drives the UI through accessibility.
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The runner connects UiAutomation without suppressing screenstream's
+        // accessibility recorder, so the per-test marks and frames survive.
+        testInstrumentationRunner =
+            "io.github.mbanucu.freebuffnative.ScreenstreamTestRunner"
     }
 
     buildTypes {
