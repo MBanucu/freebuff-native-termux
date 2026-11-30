@@ -207,8 +207,14 @@ check(all(re.fullmatch(r"implementation\(libs\.termux\.(run\.command|result)\)",
       "the shipped app adds only the Termux integration modules", ", ".join(runtime))
 check("androidTestImplementation" in gradle,
       "the end-to-end test is a test-only dependency")
-check('testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"' in gradle,
-      "the runner is configured for instrumentation")
+runner = re.search(r'testInstrumentationRunner\s*=\s*\n?\s*"([^"]+)"', gradle)
+check(bool(runner), "the runner is configured for instrumentation", gradle)
+check(runner is not None and runner.group(1) in (
+          "androidx.test.runner.AndroidJUnitRunner",
+          "io.github.mbanucu.freebuffnative.ScreenstreamTestRunner",
+      ),
+      "the runner is the default or the app's screenstream runner",
+      runner.group(1) if runner else "missing")
 check((ANDROID / "app" / "src" / "androidTest" / "java" / "io" / "github" /
        "mbanucu" / "freebuffnative" / "SetupFlowTest.java").is_file(),
       "the end-to-end test source exists")
