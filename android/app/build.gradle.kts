@@ -31,9 +31,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // The shipped app depends only on the Termux RUN_COMMAND integration
-    // modules: no AndroidX, no analytics, no networking.  Everything below is
-    // either those two libraries or test-only and never enters the APK.
+    // The shipped app depends only on the pinned runtime modules: the Termux
+    // RUN_COMMAND integration and the native accessible terminal view.  No
+    // AndroidX in the APK, no analytics, no networking.  Everything below is
+    // either one of those libraries or test-only and never enters the APK.
     lint {
         abortOnError = true
         warningsAsErrors = false
@@ -43,6 +44,7 @@ android {
 dependencies {
     implementation(libs.termux.run.command)
     implementation(libs.termux.result)
+    implementation(libs.android.accessible.terminal)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)

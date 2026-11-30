@@ -88,12 +88,25 @@ public final class SetupFlowTest {
     @Test
     public void cCheckReportsThroughTermux() throws Exception {
         device.findObject(By.text("Check setup")).click();
-        UiObject2 output = device.wait(
+        UiObject2 line = device.wait(
                 Until.findObject(By.textContains("native install complete")), LONG);
-        assertNotNull("Termux returns the check output", output);
-        String report = output.getText();
+        assertNotNull("Termux returns the check output", line);
+        assertTrue("the last line is a row in the accessibility tree",
+                device.wait(Until.hasObject(By.textContains("exit code 0")), SHORT));
+        // The old TextView exposed the whole result as one node.  Keep the same
+        // assertions against the pane's screenText() and require the row nodes
+        // as well, so the text contract did not get weaker with the swap.
+        String report = TerminalPane.screenText();
+        assertNotNull("the pane is in the resumed activity", report);
         assertTrue("the check exited 0", report.contains("exit code 0"));
         assertTrue("the report names the shim", report.contains("spawn shim present"));
+        assertTrue("the output is more than one accessibility row",
+                TerminalPane.rowCount() > 1);
+        String rows = TerminalPane.accessibilityText();
+        assertNotNull("the rows are readable", rows);
+        assertTrue("the rows carry the check output", rows.contains("native install complete"));
+        assertTrue("the read-only pane publishes no editable node",
+                !TerminalPane.hasEditableNode());
         assertTrue("the background check stays in the app",
                 device.hasObject(By.pkg(PACKAGE)));
         shot("03-check.png");

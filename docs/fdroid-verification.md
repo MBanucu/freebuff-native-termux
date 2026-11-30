@@ -7,13 +7,15 @@ Verified on 2026-11-29 against
 ## Scope after the Termux library dependency (issue #7)
 
 This document describes commit `08d0498…`, before the setup app consumed
-`io.github.mbanucu:termux-run-command:0.1.0` and `io.github.mbanucu:termux-result:0.1.0`
-from Maven Central. Adding those artifacts changes the build inputs, the
-dependency graph and the APK bytes, so **the sha256 below is not a claim about
-the current tree**: it needs re-measuring after #7 lands, and a future
-`android-v*` listing must record a fresh hash for the tree it builds. Everything
-else here — the toolchain, the SDK provisioning, the `gradlew-fdroid` caveat —
-still describes the same build recipe and is unchanged by the dependency.
+`io.github.mbanucu:termux-run-command:0.1.0`,
+`io.github.mbanucu:termux-result:0.1.0` and
+`io.github.mbanucu:android-accessible-terminal:0.3.0` from Maven Central.
+Adding those artifacts changes the build inputs, the dependency graph and the
+APK bytes, so **the sha256 below is not a claim about the current tree**: it
+needs re-measuring after #7 and #28 land, and a future `android-v*` listing must
+record a fresh hash for the tree it builds. Everything else here — the
+toolchain, the SDK provisioning, the `gradlew-fdroid` caveat — still describes
+the same build recipe and is unchanged by the dependencies.
 
 ## Verdict
 

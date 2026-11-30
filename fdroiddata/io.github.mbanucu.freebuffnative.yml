@@ -21,8 +21,9 @@ Description: |-
   install anything by itself. It checks that Termux is installed, shows exactly
   what will be downloaded and how much, and then, with your consent, hands one
   command to Termux that installs the package and fetches the release. It can
-  later report the state of the install through the installer's own --check, and
-  it explains how to fix the one Termux setting that blocks commands from other
+  later report the state of the install through the installer's own --check in
+  a read-only, scrollable log with row-by-row accessibility and copy, and it
+  explains how to fix the one Termux setting that blocks commands from other
   apps.
 
   Requirements: Termux from F-Droid or GitHub (not Google Play), Android 7.0 or
@@ -61,10 +62,12 @@ MaintainerNotes: |-
   describes is performed by Termux, not by this app. If a reviewer reads the
   permission list, that is why.
 
-  The only runtime dependencies are io.github.mbanucu:termux-run-command:0.1.0
+  The runtime dependencies are io.github.mbanucu:termux-run-command:0.1.0
   and io.github.mbanucu:termux-result:0.1.0 (MIT), the extracted Termux
-  RUN_COMMAND integration published from MBanucu/termux-adb-bridge v0.1.0.
-  Both are pinned in android/gradle/libs.versions.toml.
+  RUN_COMMAND integration published from MBanucu/termux-adb-bridge v0.1.0,
+  and io.github.mbanucu:android-accessible-terminal:0.3.0
+  (GPL-3.0-or-later), which draws the read-only installer/check log pane.
+  All are pinned in android/gradle/libs.versions.toml.
 
 AutoUpdateMode: None
 UpdateCheckMode: None

@@ -61,6 +61,7 @@ expected = [
     ANDROID / "app" / "build.gradle.kts",
     APP / "AndroidManifest.xml",
     APP / "res" / "values" / "strings.xml",
+    APP / "res" / "values" / "ids.xml",
     APP / "res" / "values" / "themes.xml",
     APP / "res" / "drawable" / "ic_launcher.xml",
     JAVA / "MainActivity.java",
@@ -192,19 +193,30 @@ check(termux_script.startswith("#!/bin/sh\n") and termux_build.stat().st_mode & 
 check('exec bash "$0" "$@"' in termux_script,
       "the Termux build script re-execs bash for its arrays")
 
-for artifact in ("termux-run-command", "termux-result"):
+runtime_modules = ("termux-run-command", "termux-result",
+                   "android-accessible-terminal")
+for artifact in runtime_modules:
     module_version = catalog_version(artifact)
     check(module_version is not None, "the catalog pins " + artifact, module_version)
     check('module = "io.github.mbanucu:' + artifact + '"' in catalog
           and 'version.ref = "' + artifact + '"' in catalog,
           "the catalog exposes " + artifact + " by module coordinate")
+check(catalog_version("android-accessible-terminal") == "0.3.0",
+      "the read-only log pane is pinned to AAT 0.3.0",
+      catalog_version("android-accessible-terminal"))
 
 runtime = [line.strip() for line in gradle.splitlines()
            if re.match(r"\s*(implementation|api)\s*\(", line)]
-check(bool(runtime), "the app depends on the Termux integration modules", "")
-check(all(re.fullmatch(r"implementation\(libs\.termux\.(run\.command|result)\)", line)
-          for line in runtime),
-      "the shipped app adds only the Termux integration modules", ", ".join(runtime))
+check(bool(runtime), "the app depends on the pinned runtime modules", "")
+allowed_runtime = {
+    "implementation(libs.termux.run.command)",
+    "implementation(libs.termux.result)",
+    "implementation(libs.android.accessible.terminal)",
+}
+check(all(line in allowed_runtime for line in runtime),
+      "the shipped app adds only the pinned runtime modules", ", ".join(runtime))
+check("implementation(libs.android.accessible.terminal)" in runtime,
+      "the shipped app embeds the AAT log pane", ", ".join(runtime))
 check("androidTestImplementation" in gradle,
       "the end-to-end test is a test-only dependency")
 runner = re.search(r'testInstrumentationRunner\s*=\s*\n?\s*"([^"]+)"', gradle)
@@ -279,6 +291,13 @@ receiver = read(JAVA / "RunCommandReceiver.java")
 check("TermuxResultDispatcher.parse(" in receiver
       and "getBundleExtra(" not in receiver,
       "the receiver parses results with termux-result")
+check("io.github.mbanucu.terminal.TerminalView" in runner
+      and "output.setReadOnly(true)" in runner,
+      "the output is a read-only AAT TerminalView")
+check("output.appendLine(" in runner and "output.setHistoryLimit(" in runner,
+      "the output pane appends lines and bounds its scrollback")
+check("output.setText(" not in runner,
+      "the old block-at-once TextView output is gone")
 check("freebuff-native --download" in runner,
       "setup uses the documented installer entry point")
 check("https://mbanucu.github.io/freebuff-native-termux/install.sh" in runner,
@@ -306,7 +325,8 @@ check(summary.is_file()
       and summary.read_text().strip() == read(FASTLANE / "short_description.txt").strip(),
       "the localized summary matches the fastlane short description")
 check("gradle:\n      - yes" in fdroid, "the build uses gradle")
-for artifact in ("termux-run-command", "termux-result"):
+for artifact in ("termux-run-command", "termux-result",
+                 "android-accessible-terminal"):
     check("io.github.mbanucu:" + artifact in fdroid,
           "the metadata notes the " + artifact + " dependency")
 

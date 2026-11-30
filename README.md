@@ -58,10 +58,12 @@ installer as a fallback), installs the app and androidTest APKs, and runs
 `test/android-e2e.py`.  The run is recorded with screenstream: the MP4,
 `run.json`, the UI event/snapshot files and one frame per test are kept in
 `out/emulator/screenstream` and uploaded with the rest of the evidence.  The
-test runner connects UiAutomation without suppressing screenstream's
-accessibility recorder; each mark names its clock (`ui_marker`, or
-`device_elapsed` when the control call failed and the test process's clock
-stood in), and a failed mark carries the raw reply or exception.
+suite includes `TerminalPaneTest`, which feeds the read-only log pane a long
+output and checks scroll-back, copy-all, selection copy, accessibility rows and
+the absence of an editor.  The test runner connects UiAutomation without
+suppressing screenstream's accessibility recorder; each mark names its clock
+(`ui_marker`, or `device_elapsed` when the control call failed and the test
+process's clock stood in), and a failed mark carries the raw reply or exception.
 
 This is **x86_64 compatibility coverage, not the verified target.** A missing
 emulator, a missing Termux, a failed native install or a `test/android-e2e.py`

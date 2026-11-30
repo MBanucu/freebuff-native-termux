@@ -42,10 +42,11 @@ through RUN_COMMAND; it then reports the installer's own `--check` output.
 - Source: https://github.com/MBanucu/freebuff-native-termux (GPL-3.0-or-later), subdir `android`
 - Build: `gradle`, wrapper 9.9.2, AGP 9.5.2, build-tools 36.0.0, compileSdk 35,
   minSdk 24
-- No dependencies in the APK except the Termux integration modules
+- The APK's only dependencies are the Termux integration modules
   `io.github.mbanucu:termux-run-command:0.1.0` and
-  `io.github.mbanucu:termux-result:0.1.0` (MIT, from Maven Central); AndroidX/UI
-  Automator are androidTest only
+  `io.github.mbanucu:termux-result:0.1.0` (MIT) plus
+  `io.github.mbanucu:android-accessible-terminal:0.3.0` (GPL-3.0-or-later),
+  all from Maven Central; AndroidX/UI Automator are androidTest only
 - No INTERNET permission: Termux performs the download the app describes
 - The app has a `fastlane/` directory inside `android/` with title, descriptions,
   changelog and screenshots taken on a device by the instrumentation test
