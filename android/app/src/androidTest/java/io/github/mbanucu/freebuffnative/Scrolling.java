@@ -2,7 +2,7 @@ package io.github.mbanucu.freebuffnative;
 
 import android.graphics.Rect;
 
-import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.BySelector;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 
@@ -20,7 +20,7 @@ final class Scrolling {
     }
 
     /** The object, scrolled into view, or null when the selector never matches. */
-    static UiObject2 find(UiDevice device, By selector) {
+    static UiObject2 find(UiDevice device, BySelector selector) {
         UiObject2 object = device.findObject(selector);
         if (object == null) {
             return null;
@@ -50,7 +50,7 @@ final class Scrolling {
     }
 
     /** Clicks the selector after scrolling it fully on screen. */
-    static void click(UiDevice device, By selector) {
+    static void click(UiDevice device, BySelector selector) {
         UiObject2 object = find(device, selector);
         if (object == null) {
             throw new AssertionError("no view matched " + selector);
