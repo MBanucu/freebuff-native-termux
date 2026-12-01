@@ -23,7 +23,7 @@ fails, the marker uses the test process's `SystemClock.elapsedRealtimeNanos()`
 (the same clock as the frame sidecar) and `run.json` records the source as
 `device_elapsed` instead of `ui_marker`; a raw reply or exception is kept in a
 `diag` row and printed, so a failed marker names its cause.  The APK and its
-SHA-256 are pinned to the screenstream 0.5.1 release; set SCREENSTREAM_APK (or
+SHA-256 are pinned to the screenstream 0.6.1 release; set SCREENSTREAM_APK (or
 --screenstream-apk) to a downloaded copy.
 
 Every adb call is bounded.  One install may legitimately take a couple of
@@ -71,12 +71,12 @@ UI_ONLY_CLASSES = ",".join((
 REMOTE_FILES = "/sdcard/Android/data/" + PACKAGE + "/files"
 REMOTE_SHOTS = REMOTE_FILES + "/screenshots"
 
-# screenstream 0.5.1: the APK the run helper records with.  The release page
-# carries the same value in screenstream-0.5.1.apk.sha256.  The Python helper
+# screenstream 0.6.1: the APK the run helper records with.  The release page
+# carries the same value in screenstream-0.6.1.apk.sha256.  The Python helper
 # defaults to the 0.4.0 pin, so both the version and the SHA are passed
 # explicitly.
-SCREENSTREAM_VERSION = "0.5.1"
-SCREENSTREAM_SHA256 = "93839572e162f6081d6440333793b26576bb2f513bf45bc338583fd4c3efddba"
+SCREENSTREAM_VERSION = "0.6.1"
+SCREENSTREAM_SHA256 = "2ca2d8f44524eac1ce7bf28cef43727cea139a72ee0a8968e3d423db39413efc"
 SCREENSTREAM_URL = ("https://github.com/MBanucu/screenstream/releases/download/"
                     "v%s/screenstream-%s.apk" %
                     (SCREENSTREAM_VERSION, SCREENSTREAM_VERSION))

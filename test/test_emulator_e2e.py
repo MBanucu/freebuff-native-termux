@@ -468,7 +468,7 @@ class AndroidE2ERecordingTests(unittest.TestCase):
         module = self.module()
         workflow = (ROOT / ".github" / "workflows" / "emulator-e2e.yml").read_text(
             encoding="utf-8")
-        self.assertEqual("0.5.1", module.SCREENSTREAM_VERSION)
+        self.assertEqual("0.6.1", module.SCREENSTREAM_VERSION)
         self.assertIn(module.SCREENSTREAM_SHA256, workflow)
         self.assertIn("screenstream-client==" + module.SCREENSTREAM_VERSION,
                       workflow)

@@ -190,7 +190,7 @@ bash ci/emulator-e2e.sh --preflight  # hosted-emulator preflight, no AVD booted
 `test/android-e2e.py` exits 77 when it has no device, no Termux or no APKs. That
 is convenient by hand and wrong in post-merge CI: `ci/emulator-e2e.sh` passes
 `--require-device` and still treats a 77 as a failure, and the deviceless tests
-exercise both halves of that rule.  Recording needs `screenstream-client==0.5.1`
+exercise both halves of that rule.  Recording needs `screenstream-client==0.6.1`
 (`pip install`) and the matching APK (`SCREENSTREAM_APK`); the script refuses to
 fall back to stills when the recorder is unavailable.  Every adb call is
 bounded: an install gets 300 s (`--install-timeout` lowers it), a shell command
