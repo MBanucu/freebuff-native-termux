@@ -110,12 +110,16 @@ glab api -X POST /projects/fdroid%2Ffdroiddata/merge_requests/<iid>/pipelines
 
 ## Before clicking submit
 
-- `versionName`/`versionCode` in `android/app/build.gradle.kts` must match the
-  `Builds` entry, and the changelog file must exist for that versionCode.
+- `versionName`/`versionCode` in `android/gradle/libs.versions.toml` must match
+  the `Builds` entry, and the fastlane changelog file must exist for that
+  versionCode.
 - The tag must exist on GitHub and point at a commit that builds. `android-v0.1.0`
   is that tag; check `git ls-remote --tags` before submitting.
 - `Builds.commit` must be that tag's full 40-character commit hash, not the tag
   name: fdroiddata records the tree it reviewed, and a tag can move afterwards.
   `bash test/android-test.sh` rejects a tag there.
-- `bash test/android-test.sh` verifies the metadata fields that can be checked
-  locally.
+- `bash test/fdroid-metadata-test.sh` verifies the recipe's id, version, name,
+  YAML shape and commit; `bash test/android-test.sh` verifies the rest of the
+  Android scaffold. On a pull request a `Builds.commit` that is not yet
+  reachable from `origin/main` is a warning; on `main` and tags it is a failure.
+  The `F-Droid metadata` job runs both scripts on every pull request.
