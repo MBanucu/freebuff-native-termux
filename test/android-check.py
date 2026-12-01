@@ -315,6 +315,11 @@ for key in ("Categories:", "License: GPL-3.0-or-later", "SourceCode:", "RepoType
 
 # fdroiddata's tooling moves Summary out of the YAML; an AGP multi-module build
 # needs an explicit output glob.
+auto_name = re.search(r"^AutoName:\s*(.+)$", fdroid, re.MULTILINE)
+check(auto_name is not None
+      and auto_name.group(1).strip() == strings.get("app_name", ""),
+      "the F-Droid AutoName matches the app name",
+      None if auto_name is None else auto_name.group(1).strip())
 check(re.search(r"^Summary:", fdroid, re.MULTILINE) is None,
       "the summary is not duplicated in the metadata")
 check("output: app/build/outputs/apk/release/*.apk" in fdroid,

@@ -6,7 +6,7 @@ SourceCode: https://github.com/MBanucu/freebuff-native-termux
 IssueTracker: https://github.com/MBanucu/freebuff-native-termux/issues
 Changelog: https://github.com/MBanucu/freebuff-native-termux/releases
 
-AutoName: freebuff-native
+AutoName: freebuff-termux-setup
 Description: |-
   Freebuff is a coding agent for the terminal. It ships as a single executable
   built against glibc, so on Android it normally needs a proot container: a

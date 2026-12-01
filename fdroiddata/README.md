@@ -33,7 +33,7 @@ First-time contributors are also asked to open a request at
 ## Merge request text
 
 ```markdown
-New app: freebuff-native (io.github.mbanucu.freebuffnative)
+New app: freebuff-termux-setup (io.github.mbanucu.freebuffnative)
 
 Setup companion for the freebuff-native Termux package. The app detects Termux,
 shows the download budget, asks for consent, and hands one command to Termux
