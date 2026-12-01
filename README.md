@@ -25,7 +25,7 @@ upstream binary, on the Android kernel, with no proot and no ptrace.
 | `test/tur-test.sh` | runs the TUR recipe's install step against a throwaway prefix |
 | `.github/workflows/test.yml` | syntax, ShellCheck, tests and packaging on x86_64 and arm64 |
 | `.github/workflows/emulator-e2e.yml` | post-merge x86_64 emulator job: Termux, the package and the app tests |
-| `.github/workflows/android.yml` | debug APK on Ubuntu, plus the `Termux smoke build` on the self-hosted phone runner |
+| `.github/workflows/android.yml` | PR debug build and `F-Droid metadata`, plus the `Termux smoke build` on the self-hosted phone runner |
 | `.github/workflows/apt-repo.yml` | builds both architectures, signs and publishes the APT repository |
 | `docs/investigation.md` | the investigation: why the released binary cannot run as-is, every step, and what was actually observed on an unrooted device |
 | `fdroiddata/` | ready-to-submit F-Droid metadata and the merge-request text |
@@ -47,6 +47,32 @@ version catalog. The toolchain (AGP 9.5.2 on Gradle 9.9.2) also builds through a
 local `fdroid build`; [docs/fdroid-verification.md](docs/fdroid-verification.md)
 records the command, the versions and what F-Droid's own buildserver still has
 to confirm.
+
+### Pull-request checks
+
+`.github/workflows/android.yml` runs on every pull request. Two checks appear
+on the PR:
+
+- **`build debug apk`** compiles `assembleDebug` and
+  `assembleDebugAndroidTest` on `ubuntu-24.04` and uploads the APKs.
+- **`F-Droid metadata`** runs `test/android-test.sh` and
+  `test/fdroid-metadata-test.sh`. It needs no Android SDK, device or network:
+  it checks that the recipe filename matches `applicationId`, that
+  `versionName`/`versionCode` match the catalog and the fastlane changelog
+  exists, that `AutoName`, `app_name` and the fastlane title agree, that the
+  recipe parses as YAML with the expected `Builds` fields, and that
+  `Builds.commit` is a full hash reachable from `origin/main` on `main` and
+  tags. On a pull request an unmerged commit is a warning, because the commit
+  the recipe names cannot be on `main` before the PR merges. The script parses
+  YAML with PyYAML when installed, otherwise with Ruby's Psych or `yq`.
+
+There is deliberately no `paths:` filter on `pull_request`: a workflow skipped
+by a path filter reports no check at all, so a docs-only PR would wait forever
+for a required check that never starts. The `Termux smoke build` stays on push
+and manual dispatch; the self-hosted phone runner is not shared with PRs.
+
+Branch protection should require **`build debug apk`** and **`F-Droid
+metadata`**. Do not require `Termux smoke build`, which never runs on a PR.
 
 ### Emulator coverage
 
@@ -181,6 +207,7 @@ bash test/package-test.sh     # .deb: builds and inspects a package, no root
 bash test/repo-test.sh        # apt repo: indexes, Release, signing, freebuff-repo
 bash test/tur-test.sh         # TUR recipe: its install step, in a throwaway prefix
 bash test/android-test.sh     # Android: manifest, resources, F-Droid metadata
+bash test/fdroid-metadata-test.sh  # F-Droid recipe: id, versions, names, YAML, commit
 python3 test/test_emulator_e2e.py  # emulator wrapper: fake adb, exit-77 handling
 python3 test/test_android_e2e_stalls.py  # e2e helper: bounded adb, stall evidence
 python3 test/android-e2e.py   # Android, on a device: records and drives the app

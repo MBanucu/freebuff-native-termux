@@ -206,6 +206,24 @@ configured, no Vagrant, and no server SSH key, and inventing one is out of
 scope. That is the exact blocker for a buildserver run from here, not a property
 of the app.
 
+## Continuous metadata check
+
+The repository checks the recipe on every pull request and, strictly, on
+pushes to `main` and tags. `.github/workflows/android.yml` runs `F-Droid
+metadata` next to `build debug apk`. The metadata job runs
+`test/android-test.sh` and `test/fdroid-metadata-test.sh`; it needs no Android
+SDK, device or network. It checks the recipe filename against `applicationId`,
+the version and changelog parity, the `AutoName`/`app_name`/fastlane title
+parity, the recipe as YAML and the expected `Builds` fields, and that
+`Builds.commit` is a full hash reachable from `origin/main` on `main` and tags.
+A not-yet-merged commit is a warning on a pull request, because the commit the
+recipe names cannot be on `main` before the PR merges. Run the same check
+locally with:
+
+```bash
+bash test/fdroid-metadata-test.sh
+```
+
 ## Reproduce
 
 ```bash
@@ -225,5 +243,6 @@ The project's own checks, on the same merged commit:
 export ANDROID_HOME=/tmp/opencode/sdk-native
 tools/termux-build.sh --offline assembleDebug assembleDebugAndroidTest
 bash test/android-test.sh
+bash test/fdroid-metadata-test.sh
 python3 test/android-check.py
 ```

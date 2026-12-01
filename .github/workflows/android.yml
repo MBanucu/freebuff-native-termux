@@ -1,8 +1,13 @@
 name: android
 
-# Builds the setup app.  The scaffold was written without an Android SDK, so
-# this workflow is the compiler: it is what turns "probably builds" into an APK
-# that can be installed on a device.
+# Builds the setup app and checks the hand-maintained F-Droid recipe.  The
+# scaffold was written without an Android SDK, so this workflow is the
+# compiler: it is what turns "probably builds" into an APK that can be
+# installed on a device.
+#
+# Pull requests run both `build debug apk` and `F-Droid metadata`.  The Termux
+# smoke build needs the self-hosted phone and stays off pull requests; see its
+# comment below.
 
 on:
   workflow_dispatch:
@@ -10,13 +15,55 @@ on:
     paths:
       - 'android/**'
       - 'test/android-*'
+      - 'test/fdroid-metadata-*'
       - 'tools/termux-build.sh'
+      - 'fdroiddata/**'
       - '.github/workflows/android.yml'
+  # No `paths:` filter on pull_request on purpose.  `build debug apk` and
+  # `F-Droid metadata` are the checks to require in branch protection, and a
+  # workflow skipped by a path filter reports no check at all: a docs-only pull
+  # request would wait forever for a check that never starts, and a required
+  # check that never runs cannot protect anything.
+  pull_request:
 
 permissions:
   contents: read
 
 jobs:
+  # Runs on every pull request and costs seconds, not an SDK download.  It
+  # checks the recipe against the app and the git history, and re-runs the
+  # static Android checks so this job alone is useful as a required check.
+  metadata:
+    name: F-Droid metadata
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The recipe names the commit F-Droid should build, and the check
+          # verifies that it is on main.  A shallow checkout has no origin/main,
+          # so the reachability check would have nothing to compare against.
+          fetch-depth: 0
+
+      - name: Static Android checks
+        run: bash test/android-test.sh
+
+      - name: F-Droid recipe
+        env:
+          # Strict only where the recipe is published: main and tags.  On a
+          # pull request (and on an unmerged branch) the new Builds.commit
+          # cannot be reachable from main yet; that is a warning, not a
+          # failure.  A malformed hash is a failure everywhere.
+          STRICT: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
+        run: |
+          if [ "$STRICT" = "true" ]; then
+            bash test/fdroid-metadata-test.sh
+          else
+            bash test/fdroid-metadata-test.sh --allow-unmerged-commit
+          fi
+
+  # Runs on every PR and every matching push.  There is deliberately no
+  # job-level file filter: a skipped required check can leave a merge waiting
+  # or let an unbuilt change through.
   build:
     name: build debug apk
     runs-on: ubuntu-24.04
@@ -95,7 +142,9 @@ jobs:
   # has its own registration (xplore2-termux-freebuff); it is opt-in until the
   # repository variable TERMUX_RUNNER_ENABLED is `true` and the runner is online.
   # While the variable is unset the job is skipped, so it cannot claim a Termux
-  # build passed. See README "Termux smoke gate".
+  # build passed.  It never runs on pull requests: the phone runner is not shared
+  # with PRs, and the hosted build already compiles both APKs.  See README
+  # "Termux smoke gate".
   termux:
     name: Termux smoke build
     if: github.event_name != 'pull_request' && vars.TERMUX_RUNNER_ENABLED == 'true'
