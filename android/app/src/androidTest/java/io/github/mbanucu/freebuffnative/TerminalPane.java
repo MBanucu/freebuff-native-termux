@@ -28,7 +28,7 @@ import io.github.mbanucu.terminal.TerminalView;
 final class TerminalPane {
 
     static final String PACKAGE = "io.github.mbanucu.freebuffnative";
-    private static final String ID = "io.github.mbanucu:id/setup_terminal";
+    private static final String ID = PACKAGE + ":id/setup_terminal";
     private static final String TERMINAL_CLASS =
             "io.github.mbanucu.terminal.TerminalView";
     private static final int UI_AUTOMATION_FLAGS =

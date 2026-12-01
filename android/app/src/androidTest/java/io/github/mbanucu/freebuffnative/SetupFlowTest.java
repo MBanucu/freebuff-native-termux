@@ -39,7 +39,7 @@ public final class SetupFlowTest {
 
     private static final String PACKAGE = "io.github.mbanucu.freebuffnative";
     private static final String PERMISSION = "com.termux.permission.RUN_COMMAND";
-    private static final String FRAMEWORK = "io.github.mbanucu:id/";
+    private static final String FRAMEWORK = PACKAGE + ":id/";
     private static final long SHORT = 10_000;
     private static final long LONG = 120_000;
 

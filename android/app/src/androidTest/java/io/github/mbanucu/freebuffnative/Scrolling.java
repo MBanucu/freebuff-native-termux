@@ -20,7 +20,8 @@ import androidx.test.uiautomator.UiObject2;
  */
 final class Scrolling {
 
-    private static final String ROOT = "io.github.mbanucu:id/setup_root";
+    private static final String ROOT =
+            "io.github.mbanucu.freebuffnative:id/setup_root";
     private static final int ATTEMPTS = 12;
 
     private Scrolling() {

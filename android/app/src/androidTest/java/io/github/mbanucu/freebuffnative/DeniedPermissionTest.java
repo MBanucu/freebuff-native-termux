@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
 public final class DeniedPermissionTest {
 
     private static final String PACKAGE = "io.github.mbanucu.freebuffnative";
-    private static final String FRAMEWORK = "io.github.mbanucu:id/";
+    private static final String FRAMEWORK = PACKAGE + ":id/";
 
     private UiDevice device;
 

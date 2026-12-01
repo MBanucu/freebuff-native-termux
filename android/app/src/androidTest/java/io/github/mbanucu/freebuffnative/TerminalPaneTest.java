@@ -45,7 +45,7 @@ import io.github.mbanucu.terminal.TerminalView;
 public final class TerminalPaneTest {
 
     private static final String PACKAGE = "io.github.mbanucu.freebuffnative";
-    private static final String FRAMEWORK = "io.github.mbanucu:id/";
+    private static final String FRAMEWORK = PACKAGE + ":id/";
     private static final long SHORT = 10_000;
     private static final long LONG = 120_000;
 
