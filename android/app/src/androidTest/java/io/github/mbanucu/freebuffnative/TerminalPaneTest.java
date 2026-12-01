@@ -126,30 +126,8 @@ public final class TerminalPaneTest {
         assertTrue("the copy carries the check contract",
                 copied.contains("SETUP_INSTALLED="));
         assertEquals("Copy output copies the result exactly",
-                logicalLines(expected), logicalLines(copied));
+                expected.trim(), copied.trim());
         shot("05-result-copy.png");
-    }
-
-    /**
-     * The logical result lines, without the leading padding the grid adds.
-     *
-     * <p>Framework 0.2.0 feeds the captured result to {@code TerminalView.feed()},
-     * and a bare line feed keeps the current column, so every rendered row starts
-     * further right. The copy action keeps the captured text itself. Comparing
-     * the lines with that padding removed still checks one exact entry per line,
-     * in order, with no extra or missing text.
-     */
-    private static String logicalLines(String text) {
-        String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
-        StringBuilder out = new StringBuilder(normalized.length());
-        for (String line : normalized.split("\n", -1)) {
-            int start = 0;
-            while (start < line.length() && line.charAt(start) == ' ') {
-                start++;
-            }
-            out.append(line.substring(start)).append('\n');
-        }
-        return out.toString().trim();
     }
 
     private TerminalView log() {
