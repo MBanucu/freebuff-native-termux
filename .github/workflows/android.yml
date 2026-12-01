@@ -101,6 +101,10 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace --warning-mode all assembleDebug assembleDebugAndroidTest
 
+      - name: Unit tests
+        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
+
       - name: Report the apk
         working-directory: android
         run: |

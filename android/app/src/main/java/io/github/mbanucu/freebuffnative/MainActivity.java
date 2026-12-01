@@ -40,9 +40,11 @@ public final class MainActivity extends Activity implements RunCommandReceiver.L
     private static final int REQUEST_RUN_COMMAND = 1;
     private static final String TAG = "FreebuffNative";
 
-    private static final String CHECK_COMMAND = "freebuff-native --check";
+    // Package-private: FreebuffAgent reads the existing commands until the
+    // shared screens replace this activity.
+    static final String CHECK_COMMAND = "freebuff-native --check";
 
-    private static final String SETUP_COMMAND =
+    static final String SETUP_COMMAND =
             "curl -fsSL https://mbanucu.github.io/freebuff-native-termux/install.sh | bash"
                     + " && pkg install -y freebuff-native"
                     + " && freebuff-native --download";

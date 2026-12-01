@@ -65,9 +65,11 @@ MaintainerNotes: |-
   The runtime dependencies are io.github.mbanucu:termux-run-command:0.1.0
   and io.github.mbanucu:termux-result:0.1.0 (MIT), the extracted Termux
   RUN_COMMAND integration published from MBanucu/termux-adb-bridge v0.1.0,
-  and io.github.mbanucu:android-accessible-terminal:0.3.0
-  (GPL-3.0-or-later), which draws the read-only installer/check log pane.
-  All are pinned in android/gradle/libs.versions.toml.
+  io.github.mbanucu:android-accessible-terminal:0.3.2 (GPL-3.0-or-later),
+  which draws the read-only installer/check log pane, and
+  io.github.mbanucu:termux-setup-framework:0.1.0 (GPL-3.0-or-later), the
+  shared SetupAgent recipe contract.  All are pinned in
+  android/gradle/libs.versions.toml; JUnit is test-only.
 
 AutoUpdateMode: None
 UpdateCheckMode: None

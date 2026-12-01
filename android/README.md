@@ -63,22 +63,25 @@ cd android
 ```
 
 The results are `app-debug.apk` and `app-debug-androidTest.apk`. The shipped app
-has exactly three runtime dependencies, all pinned in
+has exactly four runtime dependencies, all pinned in
 `gradle/libs.versions.toml`:
 
 | module | version | purpose |
 | --- | --- | --- |
 | `io.github.mbanucu:termux-run-command` | `0.1.0` | builds and sends the Termux `RUN_COMMAND` intent, one-shot `PendingIntent` and result adapter |
 | `io.github.mbanucu:termux-result` | `0.1.0` | parses the result bundle Termux returns |
-| `io.github.mbanucu:android-accessible-terminal` | `0.3.0` | read-only terminal view for the installer/check log: scrollback, selection copy, accessibility rows, no IME |
+| `io.github.mbanucu:android-accessible-terminal` | `0.3.2` | read-only terminal view for the installer/check log: scrollback, selection copy, accessibility rows, no IME |
+| `io.github.mbanucu:termux-setup-framework` | `0.1.0` | the shared `SetupAgent` recipe contract, consent, uninstall options, capabilities and validator; the shared flow and screens arrive in 0.2.0 |
 
 The Termux modules are extracted from
 [MBanucu/termux-adb-bridge](https://github.com/MBanucu/termux-adb-bridge) v0.1.0
 and are MIT; the terminal view is from
 [MBanucu/android-accessible-terminal](https://github.com/MBanucu/android-accessible-terminal)
-and is GPL-3.0-or-later. All three are published on Maven Central. Everything
-else is test-only: the AndroidX test runner and UI Automator never enter the
-app. See `../docs/termux-build.md` for the toolchain decision and
+and is GPL-3.0-or-later; the setup framework is from
+[MBanucu/termux-setup-framework](https://github.com/MBanucu/termux-setup-framework)
+and is GPL-3.0-or-later. All four are published on Maven Central. Everything
+else is test-only: JUnit and the AndroidX test runner and UI Automator never
+enter the app. See `../docs/termux-build.md` for the toolchain decision and
 configuration-cache measurements.
 
 To install on a device:
@@ -151,7 +154,9 @@ the `emulator-e2e-<run id>` artifact on every run.
 android/
 ├── app/src/main/AndroidManifest.xml     permission, Termux query, receiver
 ├── app/src/main/java/…/MainActivity.java    status, consent, TermuxCommand
+├── app/src/main/java/…/FreebuffAgent.java   recipe for the shared framework (screens still in MainActivity)
 ├── app/src/main/java/…/RunCommandReceiver.java  formats the parsed result
+├── app/src/test/java/…/FreebuffAgentTest.java  device-free recipe validation
 ├── app/src/androidTest/java/…/SetupFlowTest.java  the end-to-end test
 ├── app/src/androidTest/java/…/TerminalPaneTest.java  log pane: long output, scroll, copy
 ├── app/src/androidTest/java/…/DeniedPermissionTest.java  the denial path

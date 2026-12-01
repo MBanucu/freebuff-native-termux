@@ -194,7 +194,7 @@ check('exec bash "$0" "$@"' in termux_script,
       "the Termux build script re-execs bash for its arrays")
 
 runtime_modules = ("termux-run-command", "termux-result",
-                   "android-accessible-terminal")
+                   "android-accessible-terminal", "termux-setup-framework")
 for artifact in runtime_modules:
     module_version = catalog_version(artifact)
     check(module_version is not None, "the catalog pins " + artifact, module_version)
@@ -212,6 +212,7 @@ allowed_runtime = {
     "implementation(libs.termux.run.command)",
     "implementation(libs.termux.result)",
     "implementation(libs.android.accessible.terminal)",
+    "implementation(libs.termux.setup.framework)",
 }
 check(all(line in allowed_runtime for line in runtime),
       "the shipped app adds only the pinned runtime modules", ", ".join(runtime))
@@ -331,7 +332,7 @@ check(summary.is_file()
       "the localized summary matches the fastlane short description")
 check("gradle:\n      - yes" in fdroid, "the build uses gradle")
 for artifact in ("termux-run-command", "termux-result",
-                 "android-accessible-terminal"):
+                 "android-accessible-terminal", "termux-setup-framework"):
     check("io.github.mbanucu:" + artifact in fdroid,
           "the metadata notes the " + artifact + " dependency")
 

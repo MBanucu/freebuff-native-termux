@@ -138,10 +138,11 @@ All versions are pinned exactly in `android/gradle/libs.versions.toml`: AGP,
 `compileSdk`/`minSdk`/`targetSdk`, `versionCode`/`versionName`, the
 `io.github.mbanucu` Termux integration modules (`termux-run-command` and
 `termux-result`, both `0.1.0`), the read-only terminal view
-(`android-accessible-terminal` `0.3.0`), and the four `androidx.test` artifacts
-(`runner`, `rules`, `ext:junit`, `uiautomator`). The app APK depends only on
-those three runtime modules, resolved from Maven Central; the four test
-artifacts are `androidTestImplementation` only.
+(`android-accessible-terminal` `0.3.2`), the shared setup contract
+(`termux-setup-framework` `0.1.0`), and the four `androidx.test` artifacts
+(`runner`, `rules`, `ext:junit`, `uiautomator`) plus the JVM-only JUnit
+dependency. The app APK depends only on those four runtime modules, resolved
+from Maven Central; the JUnit and four test artifacts are test-only.
 
 Dependency verification metadata is **not** committed. Generating it on Termux
 records the aarch64 `aapt2` and AGP build-tool artifacts, but F-Droid's x86_64
