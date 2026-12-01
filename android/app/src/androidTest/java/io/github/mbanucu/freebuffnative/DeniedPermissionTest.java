@@ -49,7 +49,7 @@ public final class DeniedPermissionTest {
         device.executeShellCommand("am start -W --activity-clear-task -n "
                 + PACKAGE + "/.MainActivity");
         assertTrue("the home screen shows the preflight",
-                device.wait(Until.hasObject(By.text("Termux readiness")), 20_000));
+                device.wait(Until.hasObject(By.text("TERMUX READINESS")), 20_000));
         assertNotNull("the missing grant is offered",
                 Scrolling.find(device, By.res(FRAMEWORK + "setup_grant")));
         screenstream.markTest();
@@ -81,7 +81,7 @@ public final class DeniedPermissionTest {
             device.pressBack();
         }
         assertTrue("the home screen refreshes after the denial",
-                device.wait(Until.hasObject(By.text("Termux readiness")), 10_000));
+                device.wait(Until.hasObject(By.text("TERMUX READINESS")), 10_000));
         assertTrue("the preflight explains the block",
                 device.hasObject(By.text("Termux is not ready for a command yet.")));
         assertNotNull("the permission is still reported missing",

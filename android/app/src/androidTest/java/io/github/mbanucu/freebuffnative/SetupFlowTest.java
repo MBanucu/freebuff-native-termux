@@ -55,7 +55,7 @@ public final class SetupFlowTest {
         device.executeShellCommand("am start -W --activity-clear-task -n "
                 + PACKAGE + "/.MainActivity");
         assertTrue("the app starts and shows the Termux preflight",
-                device.wait(Until.hasObject(By.text("Termux readiness")), 20_000));
+                device.wait(Until.hasObject(By.text("TERMUX READINESS")), 20_000));
         assertTrue("the app is ready to run a command",
                 waitForEnabled(FRAMEWORK + "setup_install", 20_000));
         // The app is on screen, so the frame at this mark shows the state the
@@ -65,12 +65,12 @@ public final class SetupFlowTest {
 
     @Test
     public void aHomeShowsPreflightStatusAndActions() throws Exception {
-        assertNotNull("preflight card", device.findObject(By.text("Termux readiness")));
+        assertNotNull("preflight card", device.findObject(By.text("TERMUX READINESS")));
         assertNotNull("the permission row is in the preflight",
                 device.findObject(By.text("RUN_COMMAND permission")));
         assertNotNull("the preflight reports Termux ready",
                 device.findObject(By.text("Ready")));
-        assertNotNull("status card", device.findObject(By.text("Agent status")));
+        assertNotNull("status card", device.findObject(By.text("AGENT STATUS")));
         assertNotNull("no check has run yet",
                 device.findObject(By.text("Not checked yet.")));
         assertNotNull("install", device.findObject(By.text("Install freebuff")));
@@ -107,7 +107,7 @@ public final class SetupFlowTest {
 
         Scrolling.click(device, By.res(FRAMEWORK + "setup_secondary"));
         assertTrue("cancel returns to home",
-                device.wait(Until.hasObject(By.text("Termux readiness")), SHORT));
+                device.wait(Until.hasObject(By.text("TERMUX READINESS")), SHORT));
     }
 
     @Test
