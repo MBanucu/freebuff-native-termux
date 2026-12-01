@@ -410,12 +410,13 @@ install_native() {
     # budget can expire after the log already holds the answer -- the marker
     # below is read from the log for exactly that reason.
     # --kill-after is what makes the budget real: adb exec-in can outlive a
-    # TERM while a grandchild (apt-get) keeps the stream open, and a stuck
-    # adb then consumes the job's own 30-minute limit before the follow-up
-    # path or the UI suite is reached (run 46738068735).
+    # TERM while a grandchild (apt-get) keeps the stream open. Redirect to the
+    # file rather than piping through tee: the adb server can inherit the
+    # pipe's write end and keep tee (and the job) waiting long after timeout
+    # killed the client (run 46755245796 hit the 30-minute limit this way).
     timeout --kill-after=30s "$NATIVE_TIMEOUT" "${remote[@]}" "${install_args[@]}" \
-        2>&1 | tee "$OUT/native-install.txt"
-    status=${PIPESTATUS[0]}
+        > "$OUT/native-install.txt" 2>&1
+    status=$?
     set -e
 
     # Prefer the device copy when the stream was empty or cut short.
