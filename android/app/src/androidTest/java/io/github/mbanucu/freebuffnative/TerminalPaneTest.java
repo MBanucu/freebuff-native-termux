@@ -108,6 +108,8 @@ public final class TerminalPaneTest {
         assertTrue("the newest line is a row", visible.contains("long-output-299"));
         assertTrue("the exit status is a row", visible.contains("exit code 0"));
 
+        assertNotNull("the pane host is reachable by its view id",
+                TerminalPane.hostByViewId());
         Rect bounds = TerminalPane.bounds();
         assertNotNull("the pane host node is in the tree", bounds);
         assertTrue("the pane starts inside the display", bounds.left >= 0);
