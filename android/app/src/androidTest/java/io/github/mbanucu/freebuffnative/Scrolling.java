@@ -2,7 +2,9 @@ package io.github.mbanucu.freebuffnative;
 
 import android.graphics.Rect;
 
+import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.BySelector;
+import androidx.test.uiautomator.Direction;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 
@@ -18,6 +20,7 @@ import androidx.test.uiautomator.UiObject2;
  */
 final class Scrolling {
 
+    private static final String ROOT = "io.github.mbanucu:id/setup_root";
     private static final int ATTEMPTS = 12;
 
     private Scrolling() {
@@ -25,40 +28,29 @@ final class Scrolling {
 
     /** The object, scrolled into view, or null when the selector never matches. */
     static UiObject2 find(UiDevice device, BySelector selector) {
-        int width = device.getDisplayWidth();
-        int height = device.getDisplayHeight();
-        for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-            UiObject2 object = device.findObject(selector);
-            if (object != null) {
-                Rect visible = object.getVisibleBounds();
-                if (visible.height() > 0 && visible.width() > 0) {
+        UiObject2 object = device.findObject(selector);
+        if (visible(object)) {
+            return object;
+        }
+        UiObject2 page = device.findObject(By.res(ROOT));
+        if (page == null) {
+            return object;
+        }
+        // The page is rebuilt at the top on every transition, so the common
+        // case is below the fold.  A pass up afterwards covers a target that
+        // was scrolled past (for example when two findings share one page).
+        Direction[] directions = {Direction.DOWN, Direction.UP};
+        for (Direction direction : directions) {
+            for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
+                if (!page.scroll(direction, 0.8f)) {
+                    break;
+                }
+                device.waitForIdle();
+                object = device.findObject(selector);
+                if (visible(object)) {
                     return object;
                 }
-                // getVisibleBounds() is empty while the node is outside the
-                // display, so getBounds() is what tells the helper which way
-                // the page has to move.
-                Rect bounds = object.getBounds();
-                if (bounds.top >= height) {
-                    device.swipe(width / 2, height * 3 / 4,
-                            width / 2, height / 4, 20);
-                } else if (bounds.bottom <= 0) {
-                    device.swipe(width / 2, height / 4,
-                            width / 2, height * 3 / 4, 20);
-                } else {
-                    // The node overlaps the display but has no visible pixels
-                    // (for example it is behind a system bar); a short scroll
-                    // gives the next attempt a fresh position.
-                    device.swipe(width / 2, height * 3 / 4,
-                            width / 2, height / 2, 20);
-                }
-            } else {
-                // A child that is far below the fold may not be in the
-                // accessibility tree yet.  Scroll the page towards it; the
-                // next findObject() sees the newly attached view.
-                device.swipe(width / 2, height * 3 / 4,
-                        width / 2, height / 4, 20);
             }
-            device.waitForIdle();
         }
         return device.findObject(selector);
     }
@@ -71,5 +63,13 @@ final class Scrolling {
         }
         object.click();
         device.waitForIdle();
+    }
+
+    private static boolean visible(UiObject2 object) {
+        if (object == null) {
+            return false;
+        }
+        Rect bounds = object.getVisibleBounds();
+        return bounds.height() > 0 && bounds.width() > 0;
     }
 }
