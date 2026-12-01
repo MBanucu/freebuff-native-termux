@@ -43,7 +43,7 @@ through RUN_COMMAND; it then reports the installer's own `--check` output.
 - Build: `gradle`, wrapper 9.9.2, AGP 9.5.2, build-tools 36.0.0, compileSdk 35,
   minSdk 24
 - The APK's direct dependencies are
-  `io.github.mbanucu:termux-setup-framework:0.2.0` (GPL-3.0-or-later), which
+  `io.github.mbanucu:termux-setup-framework:0.2.1` (GPL-3.0-or-later), which
   brings the Termux integration modules
   `io.github.mbanucu:termux-run-command:0.1.0` and
   `io.github.mbanucu:termux-result:0.1.0` (MIT) transitively, and

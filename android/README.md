@@ -74,7 +74,7 @@ transitively:
 
 | module | version | purpose |
 | --- | --- | --- |
-| `io.github.mbanucu:termux-setup-framework` | `0.2.0` | the `SetupAgent` recipe contract, the shared home/consent/run/result/uninstall screens, the Termux preflight and the Termux-backed transport |
+| `io.github.mbanucu:termux-setup-framework` | `0.2.1` | the `SetupAgent` recipe contract, the shared home/consent/run/result/uninstall screens, the Termux preflight and the Termux-backed transport |
 | `io.github.mbanucu:android-accessible-terminal` | `0.3.2` | the read-only result terminal: scrollback, selection copy, accessibility rows, no IME |
 
 The framework pins and brings `io.github.mbanucu:termux-run-command` and

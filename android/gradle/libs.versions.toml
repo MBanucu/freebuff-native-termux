@@ -32,7 +32,7 @@ android-accessible-terminal = "0.3.2"
 
 # Shared setup framework: the SetupAgent recipe contract, the home/consent/run/
 # result/uninstall screens, the Termux preflight and the Termux-backed transport.
-termux-setup-framework = "0.2.0"
+termux-setup-framework = "0.2.1"
 
 # Test-only: the recipe test runs on the JVM, never on a device.
 junit = "4.13.2"
