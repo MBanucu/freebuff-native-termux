@@ -13,6 +13,7 @@ single run directory.
                                 [--run-dir DIR] [--screenstream-apk PATH]
                                 [--screenstream-version VERSION]
                                 [--screenstream-sha256 SHA256]
+                                [--install-timeout SECONDS]
                                 [--require-device] [--skip-native]
 
 Every run records with screenstream.  The instrumentation writes a marker per
@@ -25,6 +26,18 @@ fails, the marker uses the test process's `SystemClock.elapsedRealtimeNanos()`
 SHA-256 are pinned to the screenstream 0.5.1 release; set SCREENSTREAM_APK (or
 --screenstream-apk) to a downloaded copy.
 
+Every adb call is bounded.  One install may legitimately take a couple of
+minutes on the XPLORE 2, so it gets `INSTALL_TIMEOUT` (300 s); `am instrument`
+runs a whole test class and gets `INSTRUMENT_TIMEOUT` (600 s); everything else
+gets `ADB_TIMEOUT` (60 s).  When an install times out, `screen.png`, `ui.xml`
+and `window.txt` are written into the run directory and the failure names the
+focused window and the dialog text.  If the dump carries Play Protect's "Send
+app for a security check?" prompt, the "Don't send" node is selected by its
+text and tapped, and that install is retried once.  Evidence collection uses
+`CAPTURE_TIMEOUT` (30 s) per command so a wedged adb cannot turn the artifacts
+into a second wait.  `--install-timeout` lowers the install bound; the
+deviceless tests use it to exercise a stall without waiting five minutes.
+
 Exit codes: 0 pass, 1 failure, 77 skip (no adb, no device, no Termux, no APKs).
 With --require-device a skip is reported as a failure instead of 77.
 """
@@ -36,6 +49,7 @@ import re
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -67,43 +81,262 @@ SCREENSTREAM_URL = ("https://github.com/MBanucu/screenstream/releases/download/"
                     "v%s/screenstream-%s.apk" %
                     (SCREENSTREAM_VERSION, SCREENSTREAM_VERSION))
 
+# A debug install on the XPLORE 2 can take a couple of minutes; 300 s leaves
+# room for a cold package manager without letting a Play Protect dialog hold
+# the job until its own timeout.  A shell reply should take seconds, and even a
+# logcat dump is far below 60 s.  `am instrument` is a separate case: it drives
+# the whole test class and gets ten minutes.
+INSTALL_TIMEOUT = 300.0
+ADB_TIMEOUT = 60.0
+INSTRUMENT_TIMEOUT = 600.0
+# Evidence commands run after an install already timed out.  Each one is short
+# so a wedged adbd cannot add another install-sized wait to the failure.
+CAPTURE_TIMEOUT = 30.0
+
+PLAY_PROTECT_PACKAGE = "com.android.vending"
+PLAY_PROTECT_PROMPT = "Send app for a security check?"
+PLAY_PROTECT_DISMISS = "Don't send"
+BOUNDS = re.compile(r"^\[(-?[0-9]+),(-?[0-9]+)\]\[(-?[0-9]+),(-?[0-9]+)\]$")
+UI_DUMP_REMOTE = "/data/local/tmp/freebuff-native-e2e-ui.xml"
+
 
 class Skip(Exception):
     pass
+
+
+class CommandTimeout(RuntimeError):
+    """An adb command did not finish before its bound."""
 
 
 def say(message):
     print(message, flush=True)
 
 
-class Device:
-    def __init__(self, serial):
-        self.serial = serial
+def node_by_text(xml, label):
+    """The first node whose text or content description is `label`.
 
-    def adb(self, *args, binary=False):
+    Play Protect renders "Don't send" with either an ASCII or a typographic
+    apostrophe depending on the build, so both spellings select the same node.
+    """
+    try:
+        root = ET.fromstring(xml or "")
+    except ET.ParseError:
+        return None
+    wanted = label.replace("\u2019", "'")
+    for node in root.iter("node"):
+        for key in ("text", "content-desc"):
+            value = (node.attrib.get(key) or "").strip()
+            if value.replace("\u2019", "'") == wanted:
+                return node
+    return None
+
+
+def node_centre(node):
+    """The node's own centre, or None for malformed bounds."""
+    match = BOUNDS.match((node.attrib.get("bounds") or "").strip())
+    if match is None:
+        return None
+    x1, y1, x2, y2 = (int(value) for value in match.groups())
+    if x2 <= x1 or y2 <= y1:
+        return None
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def dump_text(xml):
+    """The first few text labels in a hierarchy, for an install failure."""
+    try:
+        root = ET.fromstring(xml or "")
+    except ET.ParseError:
+        return ""
+    labels = []
+    for node in root.iter("node"):
+        for key in ("text", "content-desc"):
+            value = (node.attrib.get(key) or "").strip()
+            if value and value not in labels:
+                labels.append(value)
+        if len(labels) >= 8:
+            break
+    return " | ".join(labels)[:500]
+
+
+def focused_window(dumpsys):
+    """The focus line from `dumpsys window`, or "" when it has none."""
+    for line in (dumpsys or "").splitlines():
+        stripped = line.strip()
+        for marker in ("mCurrentFocus=", "mFocusedWindow=", "mFocusedApp="):
+            index = stripped.find(marker)
+            if index < 0:
+                continue
+            value = stripped[index:]
+            if value.endswith("null"):
+                continue
+            return value[:300]
+    return ""
+
+
+class StallScreen:
+    """The screen, hierarchy and window collected after a stalled install."""
+
+    def __init__(self, screen_path, ui_path, window_path, ui, window, problems):
+        self.screen_path = screen_path
+        self.ui_path = ui_path
+        self.window_path = window_path
+        self.ui = ui
+        self.window = window
+        self.problems = problems
+
+
+class Device:
+    def __init__(self, serial, run_dir=None, install_timeout=INSTALL_TIMEOUT):
+        self.serial = serial
+        self.run_dir = Path(run_dir) if run_dir is not None else None
+        self.install_timeout = max(0.1, float(install_timeout))
+
+    def adb(self, *args, binary=False, timeout=ADB_TIMEOUT):
         command = ["adb"] + (["-s", self.serial] if self.serial else []) + list(args)
-        result = subprocess.run(command, capture_output=True, check=False)
+        try:
+            result = subprocess.run(command, capture_output=True, check=False,
+                                    timeout=timeout)
+        except FileNotFoundError:
+            raise RuntimeError("adb is not installed") from None
+        except subprocess.TimeoutExpired:
+            raise CommandTimeout("adb " + " ".join(args) + " timed out after %gs"
+                                 % timeout) from None
         if result.returncode != 0:
             raise RuntimeError("adb " + " ".join(args) + " failed: "
                                + result.stderr.decode("utf-8", "replace").strip())
         return result.stdout if binary else result.stdout.decode("utf-8", "replace")
 
-    def shell(self, command):
+    def shell(self, command, timeout=ADB_TIMEOUT):
         args = ["adb"] + (["-s", self.serial] if self.serial else []) + ["shell", command]
-        return subprocess.run(args, capture_output=True, check=False).stdout.decode(
-            "utf-8", "replace")
+        try:
+            result = subprocess.run(args, capture_output=True, check=False,
+                                    timeout=timeout)
+        except FileNotFoundError:
+            raise RuntimeError("adb is not installed") from None
+        except subprocess.TimeoutExpired:
+            raise CommandTimeout("adb shell %s timed out after %gs"
+                                 % (command, timeout)) from None
+        return result.stdout.decode("utf-8", "replace")
+
+    def capture_stall(self):
+        """Write screen.png, ui.xml and window.txt into the run directory.
+
+        Every command is bounded by CAPTURE_TIMEOUT; a failed capture is
+        recorded in the files and in `problems` rather than hiding the install
+        timeout that caused this collection.
+        """
+        if self.run_dir is None:
+            raise RuntimeError("no run directory for the install evidence")
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        screen_path = self.run_dir / "screen.png"
+        ui_path = self.run_dir / "ui.xml"
+        window_path = self.run_dir / "window.txt"
+        problems = []
+
+        try:
+            screen_path.write_bytes(self.adb("exec-out", "screencap", "-p",
+                                             binary=True,
+                                             timeout=CAPTURE_TIMEOUT))
+        except RuntimeError as error:
+            problems.append("screencap: " + str(error))
+
+        window = ""
+        try:
+            window = self.shell("dumpsys window", timeout=CAPTURE_TIMEOUT)
+        except RuntimeError as error:
+            problems.append("dumpsys window: " + str(error))
+        window_path.write_text(
+            window + ("\n" if window and not window.endswith("\n") else ""),
+            encoding="utf-8")
+
+        dumped = ""
+        try:
+            dumped = self.shell("uiautomator dump " + UI_DUMP_REMOTE,
+                                timeout=CAPTURE_TIMEOUT)
+            self.adb("pull", UI_DUMP_REMOTE, str(ui_path),
+                     timeout=CAPTURE_TIMEOUT)
+        except RuntimeError as error:
+            problems.append("uiautomator dump: " + str(error))
+        try:
+            ui = ui_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            ui = ""
+        if not ui and "<hierarchy" in dumped:
+            # Some adb/device combinations answer on stdout instead of writing
+            # the requested path; keep that hierarchy too.
+            ui = dumped
+        if not ui:
+            ui = ("no uiautomator hierarchy was collected: "
+                  + ("; ".join(problems) or "empty dump") + "\n")
+        ui_path.write_text(ui, encoding="utf-8")
+        return StallScreen(screen_path, ui_path, window_path, ui, window, problems)
+
+    def tap_play_protect(self, screen):
+        """Answer Play Protect by its text-addressed "Don't send" button.
+
+        The label is the selector; the point is that node's own bounds, never a
+        constant.  A layout change therefore moves the tap with the dialog
+        instead of leaving a hard-coded coordinate behind.
+        """
+        if PLAY_PROTECT_PACKAGE not in screen.ui:
+            return False
+        if PLAY_PROTECT_PROMPT not in screen.ui:
+            return False
+        node = node_by_text(screen.ui, PLAY_PROTECT_DISMISS)
+        point = node_centre(node) if node is not None else None
+        if point is None:
+            screen.problems.append(
+                "the Play Protect prompt has no %r node with bounds"
+                % PLAY_PROTECT_DISMISS)
+            return False
+        try:
+            self.shell("input tap %d %d" % point, timeout=CAPTURE_TIMEOUT)
+        except RuntimeError as error:
+            screen.problems.append("input tap: " + str(error))
+            return False
+        return True
+
+    def stall_message(self, args, screen):
+        focus = focused_window(screen.window)
+        dialog = dump_text(screen.ui)
+        detail = (
+            "adb %s timed out after %gs; focused window: %s; dialog text: %s; "
+            "wrote %s, %s and %s"
+            % (" ".join(args), self.install_timeout,
+               focus or "none in dumpsys window",
+               dialog or "none in uiautomator dump",
+               screen.screen_path, screen.ui_path, screen.window_path))
+        if screen.problems:
+            detail += "; collection problems: " + "; ".join(screen.problems)
+        return detail
+
+    def install_once(self, path, replace=True):
+        args = ["install"] + (["-r"] if replace else []) + [str(path)]
+        try:
+            return self.adb(*args, timeout=self.install_timeout)
+        except CommandTimeout:
+            screen = self.capture_stall()
+            if not self.tap_play_protect(screen):
+                raise RuntimeError(self.stall_message(args, screen)) from None
+            say("  Play Protect prompt: tapped \"Don't send\", retrying once")
+            try:
+                return self.adb(*args, timeout=self.install_timeout)
+            except CommandTimeout:
+                screen = self.capture_stall()
+            raise RuntimeError(self.stall_message(args, screen)) from None
 
     def install(self, path, package):
         say("  install " + path.name)
         try:
-            return self.adb("install", "-r", str(path))
+            return self.install_once(path)
         except RuntimeError as error:
             # Each CI build carries a new debug signature, so a build from
             # another run cannot be updated in place.
             if "INSTALL_FAILED_UPDATE_INCOMPATIBLE" not in str(error):
                 raise
             self.shell("pm uninstall " + package)
-            return self.adb("install", str(path))
+            return self.install_once(path, replace=False)
 
 
 def instrument(device, class_name, label=None, run_tag=None):
@@ -116,7 +349,8 @@ def instrument(device, class_name, label=None, run_tag=None):
         # keeps two runs on the same phone from mixing their marks.
         extra = " -e screenstreamRun " + run_tag
     out = device.shell("am instrument -w -r -e class '%s'%s %s"
-                       % (class_name, extra, RUNNER))
+                       % (class_name, extra, RUNNER),
+                       timeout=INSTRUMENT_TIMEOUT)
     passed = re.search(r"OK \((\d+) tests?\)", out)
     if passed and "FAILURES!!!" not in out and "INSTRUMENTATION_FAILED" not in out:
         say("  %s: %s test(s) passed" % (name, passed.group(1)))
@@ -139,9 +373,12 @@ def test_count(output):
 def adb_devices():
     try:
         out = subprocess.run(["adb", "devices"], capture_output=True,
-                             text=True, check=False).stdout
+                             text=True, check=False,
+                             timeout=ADB_TIMEOUT).stdout
     except FileNotFoundError:
         raise Skip("adb is not installed")
+    except subprocess.TimeoutExpired:
+        raise Skip("adb devices timed out after %gs" % ADB_TIMEOUT)
     serials = []
     for line in out.splitlines()[1:]:
         parts = line.split()
@@ -317,6 +554,16 @@ def collect_screenshots(device, directory):
         say("  shot " + str(shots / name))
 
 
+def positive_seconds(value):
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("not a number: %r" % value) from None
+    if seconds <= 0:
+        raise argparse.ArgumentTypeError("must be greater than zero")
+    return seconds
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apk", default="android/app/build/outputs/apk/debug/app-debug.apk")
@@ -332,6 +579,11 @@ def main():
                              "out/screenstream-<version>.apk)")
     parser.add_argument("--screenstream-version", default=SCREENSTREAM_VERSION)
     parser.add_argument("--screenstream-sha256", default=SCREENSTREAM_SHA256)
+    parser.add_argument("--install-timeout", type=positive_seconds,
+                        default=INSTALL_TIMEOUT,
+                        help="seconds to wait for one adb install "
+                             "(default: %(default)g; a stalled install writes "
+                             "screen.png, ui.xml and window.txt)")
     parser.add_argument("--require-device", action="store_true",
                         help="treat a skip (no device, Termux or APK) as a failure")
     parser.add_argument("--skip-native", action="store_true",
@@ -362,7 +614,8 @@ def main():
         serials = adb_devices()
         if not serials:
             raise Skip("no device: connect one with 'adb devices'")
-        device = Device(args.serial or serials[0])
+        device = Device(args.serial or serials[0], run_dir=run_dir,
+                        install_timeout=args.install_timeout)
         say("device " + device.serial)
 
         for path in (apk, test_apk):
