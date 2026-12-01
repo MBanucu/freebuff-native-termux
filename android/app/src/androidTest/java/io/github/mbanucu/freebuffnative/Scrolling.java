@@ -22,7 +22,7 @@ final class Scrolling {
 
     private static final String ROOT =
             "io.github.mbanucu.freebuffnative:id/setup_root";
-    private static final int ATTEMPTS = 12;
+    private static final int ATTEMPTS = 4;
 
     private Scrolling() {
     }
@@ -43,9 +43,11 @@ final class Scrolling {
         Direction[] directions = {Direction.DOWN, Direction.UP};
         for (Direction direction : directions) {
             for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-                if (!page.scroll(direction, 0.8f)) {
-                    break;
-                }
+                // UiObject2.scroll() reports false when the gesture does move
+                // the page but the view emits no scroll-finished event, which
+                // is what the framework's rebuilt pages do.  Check the
+                // selector after every gesture instead of trusting that flag.
+                page.scroll(direction, 0.8f);
                 device.waitForIdle();
                 object = device.findObject(selector);
                 if (visible(object)) {
