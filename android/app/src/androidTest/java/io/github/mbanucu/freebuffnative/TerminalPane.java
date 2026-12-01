@@ -74,8 +74,8 @@ final class TerminalPane {
         return text.get();
     }
 
-    /** The host accessibility node that owns the virtual row nodes. */
-    static AccessibilityNodeInfo host() {
+    /** The host node found only through its view id, or null. */
+    static AccessibilityNodeInfo hostByViewId() {
         AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation()
                 .getUiAutomation().getRootInActiveWindow();
         if (root == null) {
@@ -83,17 +83,24 @@ final class TerminalPane {
         }
         List<AccessibilityNodeInfo> matches =
                 root.findAccessibilityNodeInfosByViewId(ID);
-        if (!matches.isEmpty()) {
-            return matches.get(0);
+        return matches.isEmpty() ? null : matches.get(0);
+    }
+
+    /** The host accessibility node that owns the virtual row nodes. */
+    static AccessibilityNodeInfo host() {
+        AccessibilityNodeInfo host = hostByViewId();
+        if (host != null) {
+            return host;
         }
-        return findTerminal(root);
+        AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation()
+                .getUiAutomation().getRootInActiveWindow();
+        return root == null ? null : findTerminal(root);
     }
 
     /**
-     * The host node's bounds.  UiAutomator's {@code By.res} cannot see this
-     * node: AAT builds it with {@code AccessibilityNodeInfo.obtain()}, so the
-     * framework never fills {@code viewIdResourceName}, even though the view
-     * carries a real id.
+     * The host node's bounds.  AAT 0.3.1 fills {@code viewIdResourceName}, so
+     * the host is normally found by id; the class-name walk stays as a guard
+     * for a node the framework has not refreshed yet.
      */
     static Rect bounds() {
         AccessibilityNodeInfo host = host();
