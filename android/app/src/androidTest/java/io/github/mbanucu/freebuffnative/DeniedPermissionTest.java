@@ -4,6 +4,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import android.os.SystemClock;
+
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
@@ -50,20 +52,22 @@ public final class DeniedPermissionTest {
                 + PACKAGE + "/.MainActivity");
         assertTrue("the home screen shows the preflight",
                 device.wait(Until.hasObject(By.text("TERMUX READINESS")), 20_000));
-        assertNotNull("the missing grant is offered",
-                Scrolling.find(device, By.res(FRAMEWORK + "setup_grant")));
+        // The preflight is refreshed asynchronously after the activity starts;
+        // the grant action only appears once the probe has recorded the
+        // missing permission.
+        assertNotNull("the missing grant is offered", waitForGrant(20_000));
         screenstream.markTest();
     }
 
     @Test
     public void asksForThePermissionAndKeepsTheDenialHonest() throws Exception {
         assertNotNull("the preflight names the permission",
-                device.findObject(By.text("RUN_COMMAND permission")));
+                Scrolling.find(device, By.text("RUN_COMMAND permission")));
         assertNotNull("the preflight reports it missing",
-                device.findObject(By.text("Missing")));
+                Scrolling.find(device, By.text("Missing")));
 
-        UiObject2 install = device.findObject(By.res(FRAMEWORK + "setup_install"));
-        UiObject2 check = device.findObject(By.res(FRAMEWORK + "setup_check"));
+        UiObject2 install = Scrolling.find(device, By.res(FRAMEWORK + "setup_install"));
+        UiObject2 check = Scrolling.find(device, By.res(FRAMEWORK + "setup_check"));
         assertNotNull("install action is visible", install);
         assertNotNull("check action is visible", check);
         assertFalse("install is disabled without the grant", install.isEnabled());
@@ -92,5 +96,18 @@ public final class DeniedPermissionTest {
                 device.findObject(By.res(FRAMEWORK + "setup_install")).isEnabled());
         assertFalse("no command screen was opened",
                 device.hasObject(By.res(FRAMEWORK + "setup_terminal")));
+    }
+
+    /** Polls for the async preflight to offer the grant action. */
+    private UiObject2 waitForGrant(long timeout) {
+        long deadline = SystemClock.uptimeMillis() + timeout;
+        do {
+            UiObject2 grant = Scrolling.find(device, By.res(FRAMEWORK + "setup_grant"));
+            if (grant != null) {
+                return grant;
+            }
+            SystemClock.sleep(250);
+        } while (SystemClock.uptimeMillis() < deadline);
+        return null;
     }
 }
