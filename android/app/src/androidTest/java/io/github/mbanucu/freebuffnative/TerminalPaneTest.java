@@ -146,7 +146,12 @@ public final class TerminalPaneTest {
         device.waitForIdle();
         assertTrue("the reader is still above the live end", scrollOffset() > 0);
         assertFalse("following is paused while scrolled back", following());
-        assertTrue("the row being read stayed in place",
+        String after = TerminalPane.accessibilityText();
+        assertTrue("the pane still publishes the row being read. anchor '"
+                        + anchor.trim() + "', offset " + offset + " -> " + scrollOffset()
+                        + ", before [" + edges(visible) + "], after [" + edges(after) + "]",
+                after != null && after.contains(anchor.trim()));
+        assertTrue("UiAutomator still finds the row being read",
                 device.wait(Until.hasObject(By.textContains(anchor.trim())), SHORT));
 
         runOnMain(() -> log().scrollToBottom());
@@ -177,6 +182,25 @@ public final class TerminalPaneTest {
                 selected.contains("selection-target"));
 
         shot("05-log-scroll.png");
+    }
+
+    /** The first and last row of a dump, for a failure message that fits. */
+    private static String edges(String text) {
+        if (text == null) {
+            return "null";
+        }
+        String[] rows = text.split("\n");
+        String first = "";
+        String last = "";
+        for (String row : rows) {
+            if (!row.trim().isEmpty()) {
+                if (first.isEmpty()) {
+                    first = row;
+                }
+                last = row;
+            }
+        }
+        return first + " ... " + last;
     }
 
     private TerminalView log() {
