@@ -1,1 +1,1 @@
-freebuff-native
+freebuff-termux-setup

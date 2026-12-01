@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Open the fdroiddata merge request for freebuff-native.
+"""Open the fdroiddata merge request for freebuff-termux-setup.
 
 fdroiddata lives on GitLab, so this needs a GitLab personal access token with
 the `api` scope (Settings -> Access Tokens):
@@ -34,7 +34,7 @@ RFP = "fdroid/rfp"
 APP_ID = "io.github.mbanucu.freebuffnative"
 FILE = "metadata/" + APP_ID + ".yml"
 BRANCH = "add-" + APP_ID.replace(".", "-")
-TITLE = "New app: freebuff-native (%s)" % APP_ID
+TITLE = "New app: freebuff-termux-setup (%s)" % APP_ID
 
 HERE = Path(__file__).resolve().parent
 
@@ -135,7 +135,7 @@ def main():
     print("file     " + FILE)
     gl.call("POST", "/projects/%s/repository/files/%s" % (fork_id, project(FILE)),
             {"branch": BRANCH, "content": metadata,
-             "commit_message": "New app: freebuff-native"}, ok=(201, 400))
+             "commit_message": "New app: freebuff-termux-setup"}, ok=(201, 400))
 
     print("merge request")
     # A merge request from a fork has to be created on the upstream project and

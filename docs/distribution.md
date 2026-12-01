@@ -87,7 +87,7 @@ and has no path for them.
 
 ## F-Droid
 
-`android/` is a setup companion, not a freebuff distribution. It detects Termux,
+`android/` builds `freebuff-termux-setup`, a setup companion, not a freebuff distribution. It detects Termux,
 shows the download budget, asks for consent, sends one command through
 `RUN_COMMAND`, and reports `--check` output back in a read-only terminal log
 pane with scrollback and copy.

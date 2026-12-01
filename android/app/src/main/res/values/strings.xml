@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">freebuff-native</string>
+    <string name="app_name">freebuff-termux-setup</string>
     <string name="tagline">Run the Freebuff coding agent natively in Termux — no proot, no second userland.</string>
 
     <string name="status_termux_installed">Termux is installed.</string>

@@ -14,7 +14,7 @@ upstream binary, on the Android kernel, with no proot and no ptrace.
 | `packaging/termux/templates/` | control file, maintainer scripts and launcher, rendered by the builder |
 | `packaging/termux/repo/` | APT repository builder, `freebuff-repo` setup package, Pages index |
 | `tur/freebuff-native/build.sh` | TUR recipe draft, ready to copy into a TUR pull request |
-| `android/` | setup companion app for an F-Droid listing: detects Termux, consents, sends one command; built in CI and tested on a device |
+| `android/` | `freebuff-termux-setup`, the setup companion app for an F-Droid listing: detects Termux, consents, sends one command; built in CI and tested on a device |
 | `ci/emulator-e2e.sh` | hosted x86_64 emulator e2e: Termux, the package, the app and its instrumentation tests |
 | `tools/termux-build.sh` | first-run Android build on Termux: resolves the SDK, points AGP at the bionic aapt2, runs the wrapper |
 | `docs/termux-build.md` | Termux build notes, toolchain decision and configuration-cache measurements |
@@ -34,7 +34,7 @@ upstream binary, on the Android kernel, with no proot and no ptrace.
 
 ## Android setup app
 
-The F-Droid companion app lives in `android/`. On Termux, build it with:
+The F-Droid companion app, `freebuff-termux-setup`, lives in `android/`. On Termux, build it with:
 
 ```bash
 tools/termux-build.sh assembleDebug assembleDebugAndroidTest

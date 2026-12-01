@@ -69,7 +69,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: freebuff-native-debug-apk
+          name: freebuff-termux-setup-debug-apk
           path: android/app/build/outputs/apk/**/*.apk
           if-no-files-found: warn
 

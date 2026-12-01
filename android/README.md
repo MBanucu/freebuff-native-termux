@@ -1,4 +1,4 @@
-# freebuff-native for Android
+# freebuff-termux-setup for Android
 
 A setup companion for the Termux package. F-Droid only carries APKs, so this is
 the only shape an F-Droid listing can take: a small app that
