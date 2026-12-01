@@ -40,14 +40,14 @@ jobs:
       NATIVE_CHECK: ${{ github.event.inputs.native_check == 'false' && 'skip' || 'required' }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Android SDK
         run: |
@@ -62,7 +62,7 @@ jobs:
       # release asset fetched fresh (the API digest is checked).  Do not cache
       # the AVD or the 540 MB installer download: disk is the tight resource.
       - name: Cache the Termux debug APK
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/freebuff-native-e2e/termux-app_v0.118.3+github-debug_universal.apk
           key: termux-app-v0.118.3-github-debug-universal
@@ -73,7 +73,7 @@ jobs:
       # per-test frames from the MP4. The APK is cached; a corrupt cache entry
       # is discarded and fetched again.
       - name: Cache the screenstream APK
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/freebuff-native-e2e/screenstream-0.6.2.apk
           key: screenstream-0.6.2-apk
@@ -112,7 +112,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Boot API 35 and run the setup e2e
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: 35
           target: google_apis
@@ -138,7 +138,7 @@ jobs:
       # native-install.txt is the only place a timeout shows where it stopped.
       - name: Upload the emulator evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: emulator-e2e-${{ github.run_id }}
           path: out/emulator/
