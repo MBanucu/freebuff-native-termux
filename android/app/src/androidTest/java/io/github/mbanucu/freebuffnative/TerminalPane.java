@@ -1,6 +1,7 @@
 package io.github.mbanucu.freebuffnative;
 
 import android.app.Activity;
+import android.app.UiAutomation;
 import android.graphics.Rect;
 import android.os.Looper;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -30,6 +31,8 @@ final class TerminalPane {
     private static final String ID = PACKAGE + ":id/output_log";
     private static final String TERMINAL_CLASS =
             "io.github.mbanucu.terminal.TerminalView";
+    private static final int UI_AUTOMATION_FLAGS =
+            UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES;
 
     private TerminalPane() {
     }
@@ -77,7 +80,7 @@ final class TerminalPane {
     /** The host node found only through its view id, or null. */
     static AccessibilityNodeInfo hostByViewId() {
         AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation()
-                .getUiAutomation().getRootInActiveWindow();
+                .getUiAutomation(UI_AUTOMATION_FLAGS).getRootInActiveWindow();
         if (root == null) {
             return null;
         }
@@ -93,7 +96,7 @@ final class TerminalPane {
             return host;
         }
         AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation()
-                .getUiAutomation().getRootInActiveWindow();
+                .getUiAutomation(UI_AUTOMATION_FLAGS).getRootInActiveWindow();
         return root == null ? null : findTerminal(root);
     }
 
