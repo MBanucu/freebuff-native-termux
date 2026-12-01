@@ -128,7 +128,7 @@ wrapper refuses a distribution that does not match. The JAR is the one
 `621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8`); the
 `gradlew` launchers are unchanged because they only locate the JAR.
 
-CI runs `gradle/actions/wrapper-validation@v4`, and `setup-gradle` has no
+CI runs `gradle/actions/wrapper-validation@v6`, and `setup-gradle` has no
 `gradle-version` input, so it uses the committed wrapper rather than a
 hard-coded version.
 

@@ -20,7 +20,7 @@ jobs:
         # drop that entry if the label is not enabled for this account.
         os: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Environment
         run: |
@@ -107,7 +107,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build tools
         run: |
@@ -125,7 +125,7 @@ jobs:
       - name: Build the .deb
         run: bash packaging/termux/build-deb.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: freebuff-native-deb-${{ matrix.os }}
           path: dist/*.deb
