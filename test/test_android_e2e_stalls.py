@@ -230,7 +230,7 @@ def make_apks(directory):
     directory = Path(directory)
     apk = directory / "app-debug.apk"
     test_apk = directory / "app-debug-androidTest.apk"
-    screenstream_apk = directory / "screenstream-0.6.1.apk"
+    screenstream_apk = directory / "screenstream-0.6.2.apk"
     apk.write_bytes(b"apk\n")
     test_apk.write_bytes(b"test-apk\n")
     screenstream_apk.write_bytes(b"screenstream-apk\n")
@@ -340,9 +340,9 @@ class InstallStallTests(unittest.TestCase):
 
             started = json.loads((state / "screenstream_start").read_text(
                 encoding="utf-8"))
-            self.assertEqual("0.6.1", started["version"])
+            self.assertEqual("0.6.2", started["version"])
             self.assertEqual(str(screenstream_apk), started["apk"])
-            self.assertEqual("2ca2d8f44524eac1ce7bf28cef43727cea139a72ee0a8968e3d423db39413efc",
+            self.assertEqual("7e579d9e6e14ba20e5ab898544121322529c95bf87b9eb1f74a2e9064e10f3f7",
                              started["sha256"])
             self.assertEqual("FAKE123", started["serial"])
 

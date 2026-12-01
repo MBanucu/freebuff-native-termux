@@ -68,20 +68,20 @@ jobs:
           key: termux-app-v0.118.3-github-debug-universal
 
       # screenstream records the instrumentation run. The client is the PyPI
-      # package that carries the run helper; the APK is the pinned 0.6.1 release
+      # package that carries the run helper; the APK is the pinned 0.6.2 release
       # (the same SHA is in test/android-e2e.py) and ffmpeg extracts the
       # per-test frames from the MP4. The APK is cached; a corrupt cache entry
       # is discarded and fetched again.
       - name: Cache the screenstream APK
         uses: actions/cache@v4
         with:
-          path: ~/.cache/freebuff-native-e2e/screenstream-0.6.1.apk
-          key: screenstream-0.6.1-apk
+          path: ~/.cache/freebuff-native-e2e/screenstream-0.6.2.apk
+          key: screenstream-0.6.2-apk
 
       - name: Install the screenstream client
         run: |
           python3 -m pip install --target "$RUNNER_TEMP/screenstream-client" \
-            --break-system-packages --no-cache-dir "screenstream-client==0.6.1"
+            --break-system-packages --no-cache-dir "screenstream-client==0.6.2"
           echo "PYTHONPATH=$RUNNER_TEMP/screenstream-client${PYTHONPATH:+:$PYTHONPATH}" \
             >>"$GITHUB_ENV"
           if ! command -v ffmpeg >/dev/null 2>&1; then
@@ -91,13 +91,13 @@ jobs:
 
       - name: Fetch the screenstream APK
         run: |
-          apk="$HOME/.cache/freebuff-native-e2e/screenstream-0.6.1.apk"
-          sha="2ca2d8f44524eac1ce7bf28cef43727cea139a72ee0a8968e3d423db39413efc"
+          apk="$HOME/.cache/freebuff-native-e2e/screenstream-0.6.2.apk"
+          sha="7e579d9e6e14ba20e5ab898544121322529c95bf87b9eb1f74a2e9064e10f3f7"
           if [ ! -s "$apk" ] || ! echo "$sha  $apk" | sha256sum -c - >/dev/null 2>&1; then
             mkdir -p "$(dirname "$apk")"
             rm -f "$apk"
             curl -fL --retry 3 --connect-timeout 20 -o "$apk.part" \
-              "https://github.com/MBanucu/screenstream/releases/download/v0.6.1/screenstream-0.6.1.apk"
+              "https://github.com/MBanucu/screenstream/releases/download/v0.6.2/screenstream-0.6.2.apk"
             mv "$apk.part" "$apk"
           fi
           echo "$sha  $apk" | sha256sum -c -
