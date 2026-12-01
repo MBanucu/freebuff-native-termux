@@ -33,7 +33,11 @@ jobs:
   e2e:
     name: API 35 x86_64 setup flow
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # 30 minutes was not enough when the Ubuntu mirror delivered the ffmpeg
+    # packages slowly: that step took 18-23 minutes in runs 46755245796 and
+    # 46761040900, leaving no room for boot, the 600s native budget and the UI
+    # suite. The cap is the backstop; the script's own timeouts stay tighter.
+    timeout-minutes: 60
     env:
       EMULATOR_OUT: ${{ github.workspace }}/out/emulator
       # On push there is no input; null == 'false' is false, so "required".
@@ -86,7 +90,7 @@ jobs:
             >>"$GITHUB_ENV"
           if ! command -v ffmpeg >/dev/null 2>&1; then
             sudo apt-get update -qq
-            sudo apt-get install -y ffmpeg
+            sudo apt-get install -y --no-install-recommends ffmpeg
           fi
 
       - name: Fetch the screenstream APK
