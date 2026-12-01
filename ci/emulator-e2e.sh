@@ -409,13 +409,18 @@ install_native() {
     # exec-in also waits for stdin after the remote exits, which is why the
     # budget can expire after the log already holds the answer -- the marker
     # below is read from the log for exactly that reason.
-    timeout "$NATIVE_TIMEOUT" "${remote[@]}" "${install_args[@]}" \
+    # --kill-after is what makes the budget real: adb exec-in can outlive a
+    # TERM while a grandchild (apt-get) keeps the stream open, and a stuck
+    # adb then consumes the job's own 30-minute limit before the follow-up
+    # path or the UI suite is reached (run 46738068735).
+    timeout --kill-after=30s "$NATIVE_TIMEOUT" "${remote[@]}" "${install_args[@]}" \
         2>&1 | tee "$OUT/native-install.txt"
     status=${PIPESTATUS[0]}
     set -e
 
     # Prefer the device copy when the stream was empty or cut short.
-    if adb -s "$SERIAL" exec-out run-as "$TERMUX_PACKAGE" cat "$remote_log" \
+    if timeout --kill-after=10s 60 adb -s "$SERIAL" exec-out \
+            run-as "$TERMUX_PACKAGE" cat "$remote_log" \
             > "$OUT/native-install.remote.txt" 2>/dev/null; then
         if [ -s "$OUT/native-install.remote.txt" ]; then
             mv "$OUT/native-install.remote.txt" "$OUT/native-install.txt"
