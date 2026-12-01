@@ -1,5 +1,6 @@
 package io.github.mbanucu.freebuffnative;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -24,11 +25,17 @@ import java.util.regex.Pattern;
  * lives in that process, so this case cannot share a run with the others.  The
  * script revokes the permission before starting this class and grants it again
  * afterwards.
+ *
+ * <p>The home screen's preflight shows the missing RUN_COMMAND grant, disables
+ * the command actions and offers the framework's grant button.  Declining the
+ * Android dialog must leave that state honest: no command is sent and the
+ * preflight still reports the permission missing.
  */
 @RunWith(AndroidJUnit4.class)
 public final class DeniedPermissionTest {
 
     private static final String PACKAGE = "io.github.mbanucu.freebuffnative";
+    private static final String FRAMEWORK = "io.github.mbanucu:id/";
 
     private UiDevice device;
 
@@ -39,15 +46,30 @@ public final class DeniedPermissionTest {
     public void openApp() throws Exception {
         device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         // No grant here on purpose: this run tests what happens without it.
-        device.executeShellCommand("am start -W -n " + PACKAGE + "/.MainActivity");
-        assertTrue("the app starts",
-                device.wait(Until.hasObject(By.text("Check setup")), 20_000));
+        device.executeShellCommand("am start -W --activity-clear-task -n "
+                + PACKAGE + "/.MainActivity");
+        assertTrue("the home screen shows the preflight",
+                device.wait(Until.hasObject(By.text("Termux readiness")), 20_000));
+        assertNotNull("the missing grant is offered",
+                Scrolling.find(device, By.res(FRAMEWORK + "setup_grant")));
         screenstream.markTest();
     }
 
     @Test
-    public void asksForThePermissionAndExplainsADenial() throws Exception {
-        device.findObject(By.text("Check setup")).click();
+    public void asksForThePermissionAndKeepsTheDenialHonest() throws Exception {
+        assertNotNull("the preflight names the permission",
+                device.findObject(By.text("RUN_COMMAND permission")));
+        assertNotNull("the preflight reports it missing",
+                device.findObject(By.text("Missing")));
+
+        UiObject2 install = device.findObject(By.res(FRAMEWORK + "setup_install"));
+        UiObject2 check = device.findObject(By.res(FRAMEWORK + "setup_check"));
+        assertNotNull("install action is visible", install);
+        assertNotNull("check action is visible", check);
+        assertFalse("install is disabled without the grant", install.isEnabled());
+        assertFalse("check is disabled without the grant", check.isEnabled());
+
+        Scrolling.click(device, By.res(FRAMEWORK + "setup_grant"));
         UiObject2 allow = device.wait(
                 Until.findObject(By.text(Pattern.compile("(?i)allow"))), 10_000);
         assertNotNull("Android asks for Termux's permission", allow);
@@ -58,9 +80,17 @@ public final class DeniedPermissionTest {
         if (!ScreenstreamRule.pressBack()) {
             device.pressBack();
         }
-        assertTrue("the app explains the denial instead of failing silently",
-                device.wait(Until.hasObject(By.text("Permission needed")), 10_000));
-        assertTrue("the explanation points at the app settings",
-                device.hasObject(By.text(Pattern.compile("(?i)open settings"))));
+        assertTrue("the home screen refreshes after the denial",
+                device.wait(Until.hasObject(By.text("Termux readiness")), 10_000));
+        assertTrue("the preflight explains the block",
+                device.hasObject(By.text("Termux is not ready for a command yet.")));
+        assertNotNull("the permission is still reported missing",
+                device.findObject(By.text("Missing")));
+        assertNotNull("the denied grant is still offered",
+                Scrolling.find(device, By.res(FRAMEWORK + "setup_grant")));
+        assertFalse("install stays disabled after the denial",
+                device.findObject(By.res(FRAMEWORK + "setup_install")).isEnabled());
+        assertFalse("no command screen was opened",
+                device.hasObject(By.res(FRAMEWORK + "setup_terminal")));
     }
 }

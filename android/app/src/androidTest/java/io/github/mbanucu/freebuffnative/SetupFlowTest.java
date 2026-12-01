@@ -1,7 +1,10 @@
 package io.github.mbanucu.freebuffnative;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+
+import android.os.SystemClock;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -18,10 +21,10 @@ import org.junit.runner.RunWith;
 import org.junit.runners.MethodSorters;
 
 import java.io.File;
-import java.util.regex.Pattern;
 
 /**
- * Drives the app on a device through accessibility, not through screenshots.
+ * Drives the shared setup screens on a device through accessibility, not
+ * through screenshots.
  *
  * <p>UI Automator subscribes to accessibility events, so every wait here
  * resolves the moment the UI changes; there is nothing to poll and no sleep.
@@ -36,6 +39,7 @@ public final class SetupFlowTest {
 
     private static final String PACKAGE = "io.github.mbanucu.freebuffnative";
     private static final String PERMISSION = "com.termux.permission.RUN_COMMAND";
+    private static final String FRAMEWORK = "io.github.mbanucu:id/";
     private static final long SHORT = 10_000;
     private static final long LONG = 120_000;
 
@@ -48,68 +52,104 @@ public final class SetupFlowTest {
     public void openApp() throws Exception {
         device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         device.executeShellCommand("pm grant " + PACKAGE + " " + PERMISSION);
-        device.executeShellCommand("am start -W -n " + PACKAGE + "/.MainActivity");
-        assertTrue("the app starts and sees Termux",
-                device.wait(Until.hasObject(By.text("Termux is installed.")), 20_000));
+        device.executeShellCommand("am start -W --activity-clear-task -n "
+                + PACKAGE + "/.MainActivity");
+        assertTrue("the app starts and shows the Termux preflight",
+                device.wait(Until.hasObject(By.text("Termux readiness")), 20_000));
+        assertTrue("the app is ready to run a command",
+                waitForEnabled(FRAMEWORK + "setup_install", 20_000));
         // The app is on screen, so the frame at this mark shows the state the
         // test starts from.  The host maps the test name to this device_ns.
         screenstream.markTest();
     }
 
     @Test
-    public void aMainScreenOffersTheThreeActions() throws Exception {
-        assertNotNull("setup", device.findObject(By.text("Set up freebuff-native")));
+    public void aHomeShowsPreflightStatusAndActions() throws Exception {
+        assertNotNull("preflight card", device.findObject(By.text("Termux readiness")));
+        assertNotNull("the permission row is in the preflight",
+                device.findObject(By.text("RUN_COMMAND permission")));
+        assertNotNull("the preflight reports Termux ready",
+                device.findObject(By.text("Ready")));
+        assertNotNull("status card", device.findObject(By.text("Agent status")));
+        assertNotNull("no check has run yet",
+                device.findObject(By.text("Not checked yet.")));
+        assertNotNull("install", device.findObject(By.text("Install freebuff")));
         assertNotNull("check", device.findObject(By.text("Check setup")));
-        assertNotNull("open Termux", device.findObject(By.text("Open Termux")));
+        assertNotNull("uninstall", device.findObject(By.text("Uninstall")));
+        assertNotNull("open", device.findObject(By.text("Open freebuff")));
         shot("01-main.png");
     }
 
     @Test
-    public void bConsentDialogStatesTheDownload() throws Exception {
-        device.findObject(By.text("Set up freebuff-native")).click();
-        assertTrue("the dialog appears",
+    public void bConsentShowsTheDownloadSourcesAndCommand() throws Exception {
+        Scrolling.click(device, By.res(FRAMEWORK + "setup_install"));
+        assertTrue("the consent screen appears",
                 device.wait(Until.hasObject(By.text("Download about 540 MB?")), SHORT));
-        UiObject2 message = device.wait(
-                Until.findObject(By.textContains("freebuff-native --download")), SHORT);
-        assertNotNull("the dialog shows the command it will run", message);
-        String text = message.getText();
-        assertTrue("the sizes are in the dialog", text.contains("136 MB") && text.contains("400 MB"));
-        assertTrue("the source is named", text.contains("install.sh"));
+        assertNotNull("the total download is stated",
+                device.findObject(By.text("Download: about 540 MB")));
+        assertNotNull("the glibc runtime is disclosed",
+                device.findObject(By.textContains("glibc runtime")));
+        assertNotNull("the spawn shim is disclosed",
+                device.findObject(By.textContains("spawn shim")));
+        assertNotNull("the installer source is named",
+                device.findObject(By.textContains("install.sh")));
+        assertNotNull("the Freebuff release is named",
+                device.findObject(By.textContains("136 MB")));
+
+        UiObject2 preview = device.findObject(By.res(FRAMEWORK + "setup_consent_command"));
+        assertNotNull("the consent shows the exact command", preview);
+        assertEquals("the preview is the recipe's install command",
+                FreebuffAgent.INSTALL_COMMAND, preview.getText());
+
+        assertNotNull("start", device.findObject(By.text("Start setup")));
+        assertNotNull("cancel", device.findObject(By.text("Cancel")));
         shot("02-consent.png");
 
-        // This dialog is this app's own window, so it is in the accessibility
-        // tree UiAutomator already owns; only the system permission dialog is
-        // dispatched through screenstream's ui_sequence.
-        device.findObject(By.text("CANCEL")).click();
-        assertTrue("cancel closes the dialog",
-                device.wait(Until.gone(By.text("Download about 540 MB?")), SHORT));
+        Scrolling.click(device, By.res(FRAMEWORK + "setup_secondary"));
+        assertTrue("cancel returns to home",
+                device.wait(Until.hasObject(By.text("Termux readiness")), SHORT));
     }
 
     @Test
-    public void cCheckReportsThroughTermux() throws Exception {
-        device.findObject(By.text("Check setup")).click();
-        UiObject2 line = device.wait(
-                Until.findObject(By.textContains("native install complete")), LONG);
-        assertNotNull("Termux returns the check output", line);
-        assertTrue("the last line is a row in the accessibility tree",
-                device.wait(Until.hasObject(By.textContains("exit code 0")), SHORT));
-        // The old TextView exposed the whole result as one node.  Keep the same
-        // assertions against the pane's screenText() and require the row nodes
-        // as well, so the text contract did not get weaker with the swap.
+    public void cCheckRendersTheStatusCard() throws Exception {
+        Scrolling.click(device, By.res(FRAMEWORK + "setup_check"));
+        assertTrue("Termux returns and the result screen appears",
+                device.wait(Until.hasObject(By.text("Check freebuff")), LONG));
+        assertTrue("the status card shows the installed agent",
+                device.wait(Until.hasObject(By.text("Installed")), LONG));
+        assertNotNull("the package state is shown",
+                device.findObject(By.textContains("Package: installed")));
+        assertNotNull("the glibc runtime and shim are shown",
+                device.findObject(By.textContains("Runtime: glibc+shim")));
+        assertNotNull("the version is shown",
+                device.findObject(By.textContains("Version:")));
+
+        assertTrue("the result pane carries the check contract",
+                device.wait(Until.hasObject(
+                        By.textContains("SETUP_INSTALLED=true")), SHORT));
         String report = TerminalPane.screenText();
         assertNotNull("the pane is in the resumed activity", report);
-        assertTrue("the check exited 0", report.contains("exit code 0"));
-        assertTrue("the report names the shim", report.contains("spawn shim present"));
-        assertTrue("the output is more than one accessibility row",
-                TerminalPane.rowCount() > 1);
-        String rows = TerminalPane.accessibilityText();
-        assertNotNull("the rows are readable", rows);
-        assertTrue("the rows carry the check output", rows.contains("native install complete"));
-        assertTrue("the read-only pane publishes no editable node",
-                !TerminalPane.hasEditableNode());
-        assertTrue("the background check stays in the app",
+        assertTrue("the check reports the glibc runtime",
+                report.contains("SETUP_RUNTIME=glibc+shim"));
+        assertTrue("the result is a success",
+                device.hasObject(By.text("Finished successfully.")));
+        assertNotNull("copy output", Scrolling.find(device, By.text("Copy output")));
+
+        assertTrue("the check stays in the app",
                 device.hasObject(By.pkg(PACKAGE)));
         shot("03-check.png");
+    }
+
+    private boolean waitForEnabled(String resource, long timeout) {
+        long deadline = SystemClock.uptimeMillis() + timeout;
+        while (SystemClock.uptimeMillis() < deadline) {
+            UiObject2 object = device.findObject(By.res(resource));
+            if (object != null && object.isEnabled()) {
+                return true;
+            }
+            SystemClock.sleep(200);
+        }
+        return false;
     }
 
     private void shot(String name) throws Exception {

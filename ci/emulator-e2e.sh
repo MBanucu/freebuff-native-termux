@@ -13,16 +13,17 @@
 # gate remains the self-hosted aarch64 device run.  A missing emulator, a
 # missing Termux, a failed native install or test/android-e2e.py exit 77 fails
 # the run.  The 540 MB native install has a bounded budget; if it exceeds that
-# budget the UI/consent, log-pane and denied classes still run and the native
-# check is recorded as an explicit follow-up in native-check.txt, never as a
-# pass.  The log-pane class exercises a long output, scroll-back, copy-all,
-# selection copy and the accessibility rows on every run.
+# budget the UI/consent, result-terminal and denied classes still run and the
+# native check is recorded as an explicit follow-up in native-check.txt, never
+# as a pass.  The result-terminal class exercises the shared result screen,
+# copy-all and the accessibility rows on every run.
 #
 # Artifacts are written under $EMULATOR_OUT (default: out/emulator) and
-# uploaded by the workflow on every run: logs, instrumentation output, and the
+# uploaded by the workflow on every run: logs, instrumentation output, the
 # screenstream run directory (screen.mp4, run.json, the UI files and one frame
-# per test).  test/android-e2e.py records that directory itself; this wrapper
-# only points it at $OUT/screenstream.
+# per test) and the fastlane-size screenshots the instrumentation saves.
+# test/android-e2e.py records the run itself; this wrapper points it at
+# $OUT/screenstream and $OUT/screenshots.
 
 set -Eeuo pipefail
 
@@ -92,7 +93,7 @@ Usage: bash ci/emulator-e2e.sh [options]
   --apk PATH              app APK (default: the Gradle build output)
   --test-apk PATH         androidTest APK (default: the Gradle build output)
   --skip-native-check     do not install freebuff-native; run UI/consent,
-                          log-pane and denied tests and record the native check
+                          result-terminal and denied tests and record the native check
                           as a follow-up
   --no-build              use the APKs already on disk
   --no-provision          do not install Termux, the package or the app
@@ -485,7 +486,8 @@ run_tests() {
     # the same variable.  test/android-e2e.py records the run by default.
     local -a cmd=(python3 "$ROOT/test/android-e2e.py" --require-device
         --apk "$APK" --test-apk "$TEST_APK"
-        --run-dir "$OUT/screenstream")
+        --run-dir "$OUT/screenstream"
+        --screenshots "$OUT/screenshots")
     if [ -n "${SERIAL:-}" ]; then
         cmd+=(--serial "$SERIAL")
     fi
@@ -618,7 +620,7 @@ main() {
     if [ "$NATIVE_READY" -eq 1 ]; then
         log "ok (including the native install check)"
     else
-        log "ok (UI/consent/log-pane/denied only; the native check is a follow-up, not a pass)"
+        log "ok (UI/consent/result-terminal/denied only; the native check is a follow-up, not a pass)"
     fi
 }
 

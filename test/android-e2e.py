@@ -59,13 +59,13 @@ RUNNER = TEST_PACKAGE + "/" + PACKAGE + ".ScreenstreamTestRunner"
 TEST_CLASS = PACKAGE + ".SetupFlowTest"
 TERMINAL_CLASS = PACKAGE + ".TerminalPaneTest"
 DENIED_CLASS = PACKAGE + ".DeniedPermissionTest"
-# The tests that need no freebuff-native installation: the two UI/consent
-# methods and the log-pane class (long output, scroll-back, copy, rows).  They
+# The tests that need no freebuff-native installation: the two home/consent
+# methods and the result-terminal class (rows, read-only pane, copy).  They
 # are the fallback when the native download does not fit the hosted job's
-# budget; the native method is then a recorded follow-up, never a pass.
+# budget; the native check is then a recorded follow-up, never a pass.
 UI_ONLY_CLASSES = ",".join((
-    TEST_CLASS + "#aMainScreenOffersTheThreeActions",
-    TEST_CLASS + "#bConsentDialogStatesTheDownload",
+    TEST_CLASS + "#aHomeShowsPreflightStatusAndActions",
+    TEST_CLASS + "#bConsentShowsTheDownloadSourcesAndCommand",
     TERMINAL_CLASS,
 ))
 REMOTE_FILES = "/sdcard/Android/data/" + PACKAGE + "/files"
@@ -587,9 +587,9 @@ def main():
     parser.add_argument("--require-device", action="store_true",
                         help="treat a skip (no device, Termux or APK) as a failure")
     parser.add_argument("--skip-native", action="store_true",
-                        help="run only the native-free UI, consent and log-pane "
-                             "tests; the native install check is then a recorded "
-                             "follow-up")
+                        help="run only the native-free home, consent and result-"
+                             "terminal tests; the native install check is then a "
+                             "recorded follow-up")
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent.parent
@@ -645,12 +645,12 @@ def main():
             ok_flow, flow_output = instrument(
                 device,
                 UI_ONLY_CLASSES if args.skip_native else TEST_CLASS + "," + TERMINAL_CLASS,
-                "SetupFlowTest (UI/consent) + TerminalPaneTest"
+                "SetupFlowTest (home/consent) + TerminalPaneTest"
                 if args.skip_native else None,
                 run_tag=run_tag)
             expected_marks += test_count(flow_output)
             if args.skip_native:
-                say("FOLLOW-UP: %s#cCheckReportsThroughTermux was not run; "
+                say("FOLLOW-UP: %s#cCheckRendersTheStatusCard was not run; "
                     "the native install check is not covered by this run" % TEST_CLASS)
 
             # Revoking a dangerous permission kills the app process, and the

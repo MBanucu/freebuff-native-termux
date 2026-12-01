@@ -7,9 +7,9 @@ to Termux through `RUN_COMMAND`.
 
 **Status: builds and runs.** CI compiles the APK and the test APK; the
 instrumentation test has run on an aarch64 device against a real Termux, and the
-screenshots in `fastlane/` come from that run. Post-merge CI also runs the UI,
-consent and denied-permission tests on an API 35 x86_64 emulator and attempts
-the native install check there. What remains before an F-Droid submission is
+screenshots in `fastlane/` come from that run. Post-merge CI also runs the
+home/consent, result-terminal and denied-permission tests on an API 35 x86_64
+emulator and attempts the native install check there. What remains before an F-Droid submission is
 F-Droid's own buildserver run, a tagged release and the `fdroiddata` merge
 request; a local `fdroid build` of the AGP 9.5.2 / Gradle 9.9.2 line has already
 passed ([docs/fdroid-verification.md](../docs/fdroid-verification.md)), but that
@@ -18,10 +18,14 @@ re-measuring.
 
 ## What it does
 
-- Detects whether Termux is installed (and says so, instead of failing later).
-- Shows the full download budget before anything runs: the package (~30 KB),
-  the glibc runtime (~400 MB installed), and the freebuff release (~136 MB).
-- Sends this to Termux, only after the consent dialog:
+- Runs the shared `termux-setup-framework` home screen: Termux readiness
+  (installed, RUN_COMMAND granted, `allow-external-apps` known or unknown),
+  the last agent status, and the Install, Check, Open, Uninstall and Diagnostics
+  actions the recipe supports.
+- Shows the full download budget on the framework's consent page before
+  anything runs: the package (~30 KB), the glibc runtime (~400 MB installed),
+  the freebuff release (~136 MB) and the sources it comes from.
+- Sends this to Termux, only after consent:
 
   ```bash
   curl -fsSL https://mbanucu.github.io/freebuff-native-termux/install.sh | bash
@@ -29,11 +33,12 @@ re-measuring.
   freebuff-native --download
   ```
 
-- Reports the result of `freebuff-native --check` in a read-only terminal log
-  pane: scrollback, copy-all and selection copy, row nodes for accessibility,
-  and no keyboard.
-- Explains Termux's `allow-external-apps` setting when Termux refuses a command,
-  and copies the fix to the clipboard.
+- Reports the result of `freebuff-native --check` on the shared result screen:
+  the parsed status card, a read-only terminal with accessibility rows, and
+  "Copy output". The check's installer output is discarded, so only the
+  sanitized `SETUP_*` contract reaches the pane.
+- Explains Termux's `allow-external-apps` setting in the preflight, including
+  the exact line to run inside Termux.
 
 ## What it deliberately does not do
 
@@ -63,25 +68,25 @@ cd android
 ```
 
 The results are `app-debug.apk` and `app-debug-androidTest.apk`. The shipped app
-has exactly four runtime dependencies, all pinned in
-`gradle/libs.versions.toml`:
+has two direct runtime dependencies, both pinned in
+`gradle/libs.versions.toml`; the framework brings the Termux integration
+transitively:
 
 | module | version | purpose |
 | --- | --- | --- |
-| `io.github.mbanucu:termux-run-command` | `0.1.0` | builds and sends the Termux `RUN_COMMAND` intent, one-shot `PendingIntent` and result adapter |
-| `io.github.mbanucu:termux-result` | `0.1.0` | parses the result bundle Termux returns |
-| `io.github.mbanucu:android-accessible-terminal` | `0.3.2` | read-only terminal view for the installer/check log: scrollback, selection copy, accessibility rows, no IME |
-| `io.github.mbanucu:termux-setup-framework` | `0.1.0` | the shared `SetupAgent` recipe contract, consent, uninstall options, capabilities and validator; the shared flow and screens arrive in 0.2.0 |
+| `io.github.mbanucu:termux-setup-framework` | `0.2.0` | the `SetupAgent` recipe contract, the shared home/consent/run/result/uninstall screens, the Termux preflight and the Termux-backed transport |
+| `io.github.mbanucu:android-accessible-terminal` | `0.3.2` | the read-only result terminal: scrollback, selection copy, accessibility rows, no IME |
 
-The Termux modules are extracted from
-[MBanucu/termux-adb-bridge](https://github.com/MBanucu/termux-adb-bridge) v0.1.0
-and are MIT; the terminal view is from
+The framework pins and brings `io.github.mbanucu:termux-run-command` and
+`io.github.mbanucu:termux-result` (`0.1.0`, MIT), extracted from
+[MBanucu/termux-adb-bridge](https://github.com/MBanucu/termux-adb-bridge)
+v0.1.0. The terminal view is from
 [MBanucu/android-accessible-terminal](https://github.com/MBanucu/android-accessible-terminal)
 and is GPL-3.0-or-later; the setup framework is from
 [MBanucu/termux-setup-framework](https://github.com/MBanucu/termux-setup-framework)
-and is GPL-3.0-or-later. All four are published on Maven Central. Everything
-else is test-only: JUnit and the AndroidX test runner and UI Automator never
-enter the app. See `../docs/termux-build.md` for the toolchain decision and
+and is GPL-3.0-or-later. All are published on Maven Central. Everything else is
+test-only: JUnit and the AndroidX test runner and UI Automator never enter the
+app. See `../docs/termux-build.md` for the toolchain decision and
 configuration-cache measurements.
 
 To install on a device:
@@ -116,13 +121,14 @@ python3 test/android-e2e.py --apk android/app/build/outputs/apk/debug/app-debug.
 ```
 
 It installs both APKs, starts a screenstream recording, runs `SetupFlowTest`
-(buttons, consent dialog, a real RUN_COMMAND round trip through Termux) and
-`TerminalPaneTest` (a long log, scroll-back that holds the reader, exact
-copy-all and selection copy, accessibility rows and no editor node), then
-revokes the permission and runs `DeniedPermissionTest` in a second pass, because
-revoking kills the app process and the runner with it. Every wait is an
-accessibility event; the UI part takes about 20 seconds, while installing the
-APKs and the recorder dominates the wall clock.
+(the shared home/preflight, the consent page with its sources and exact command,
+and a real RUN_COMMAND check that renders the status card) and
+`TerminalPaneTest` (the result terminal's accessibility rows, read-only pane and
+exact "Copy output"), then revokes the permission and runs
+`DeniedPermissionTest` in a second pass, because revoking kills the app process
+and the runner with it. Every wait is an accessibility event; the UI part takes
+about 20 seconds, while installing the APKs and the recorder dominates the wall
+clock.
 
 The run directory holds the evidence: `screen.mp4`, `run.json`,
 `screen.frames.csv`, the UI recorder's `index.csv`/`events.ndjson`/snapshots,
@@ -133,7 +139,7 @@ test also gets a `#failed` mark and frame. The permission dialog is a platform
 window, so
 `DeniedPermissionTest` dismisses it through screenstream's `ui_sequence back`
 and only falls back to `UiDevice.pressBack()` when no recording is active; the
-in-app buttons, consent dialog and assertions stay in UiAutomator.
+in-app buttons, consent page and assertions stay in UiAutomator.
 `--screenshots` remains the compatibility flag for refreshing the fastlane
 images; the frames are the run's primary post-run artifact.
 
@@ -146,22 +152,23 @@ images; the frames are the run's primary post-run artifact.
 remains the verified target. The job fails on a missing emulator, a missing
 Termux or exit 77, and records the native check as a follow-up when the 540 MB
 download does not fit its budget. The screenstream run is uploaded as part of
-the `emulator-e2e-<run id>` artifact on every run.
+the `emulator-e2e-<run id>` artifact on every run, together with the
+fastlane-size screenshots under `screenshots/`.
 
 ## Layout
 
 ```
 android/
-├── app/src/main/AndroidManifest.xml     permission, Termux query, receiver
-├── app/src/main/java/…/MainActivity.java    status, consent, TermuxCommand
-├── app/src/main/java/…/FreebuffAgent.java   recipe for the shared framework (screens still in MainActivity)
-├── app/src/main/java/…/RunCommandReceiver.java  formats the parsed result
+├── app/src/main/AndroidManifest.xml     permission, Termux query, launcher
+├── app/src/main/java/…/MainActivity.java    the SetupActivity host and agent() hook
+├── app/src/main/java/…/FreebuffAgent.java   commands, consent, uninstall and capabilities
 ├── app/src/test/java/…/FreebuffAgentTest.java  device-free recipe validation
-├── app/src/androidTest/java/…/SetupFlowTest.java  the end-to-end test
-├── app/src/androidTest/java/…/TerminalPaneTest.java  log pane: long output, scroll, copy
+├── app/src/androidTest/java/…/SetupFlowTest.java  home, consent and real check
+├── app/src/androidTest/java/…/TerminalPaneTest.java  result terminal: rows, read-only, copy
 ├── app/src/androidTest/java/…/DeniedPermissionTest.java  the denial path
+├── app/src/androidTest/java/…/Scrolling.java  scrolls a shared page before clicking
 ├── app/src/androidTest/java/…/ScreenstreamRule.java  test marks and ui_sequence
-├── app/src/main/res/…                   strings, theme, vector icon
+├── app/src/main/res/…                   app name, theme, vector icon
 ├── fastlane/metadata/android/en-US/     F-Droid listing text and changelog
 ├── gradle/libs.versions.toml            the only place AGP/SDK/version/test deps live
 ├── gradle/wrapper/                      Gradle 9.9.2 wrapper, pinned by sha256

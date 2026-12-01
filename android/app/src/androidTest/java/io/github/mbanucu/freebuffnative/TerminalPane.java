@@ -17,18 +17,18 @@ import java.util.concurrent.atomic.AtomicReference;
 import io.github.mbanucu.terminal.TerminalView;
 
 /**
- * Reads the app's read-only log pane from the instrumentation process.
+ * Reads the framework's result terminal from the instrumentation process.
  *
  * <p>The pane is not an {@code EditText} with one text value: AAT publishes one
  * accessibility node per visible row.  The full text still exists in the view,
- * and the tests use both: {@link #screenText()} keeps the assertions the old
- * output {@code TextView} supported, while {@link #accessibilityText()} and
- * {@link #rowCount()} prove the rows are what a reader gets.
+ * and the tests use both: {@link #screenText()} feeds exact copy assertions,
+ * while {@link #accessibilityText()} and {@link #rowCount()} prove the rows are
+ * what a reader gets.
  */
 final class TerminalPane {
 
     static final String PACKAGE = "io.github.mbanucu.freebuffnative";
-    private static final String ID = PACKAGE + ":id/output_log";
+    private static final String ID = "io.github.mbanucu:id/setup_terminal";
     private static final String TERMINAL_CLASS =
             "io.github.mbanucu.terminal.TerminalView";
     private static final int UI_AUTOMATION_FLAGS =
@@ -61,7 +61,7 @@ final class TerminalPane {
 
     static TerminalView view() {
         MainActivity activity = activity();
-        return activity == null ? null : activity.findViewById(R.id.output_log);
+        return activity == null ? null : activity.findViewById(io.github.mbanucu.R.id.setup_terminal);
     }
 
     /** The pane's whole text, including history that scrolled off the grid. */
@@ -69,7 +69,8 @@ final class TerminalPane {
         AtomicReference<String> text = new AtomicReference<>();
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             MainActivity activity = activityOnMain();
-            TerminalView view = activity == null ? null : activity.findViewById(R.id.output_log);
+            TerminalView view = activity == null
+                    ? null : activity.findViewById(io.github.mbanucu.R.id.setup_terminal);
             if (view != null) {
                 text.set(view.screenText());
             }
@@ -159,7 +160,7 @@ final class TerminalPane {
         }
     }
 
-    /** How many non-blank rows the pane put in the accessibility tree. */
+    /** How many rows the pane put in the accessibility tree. */
     static int rowCount() {
         AccessibilityNodeInfo host = host();
         return host == null ? -1 : host.getChildCount();

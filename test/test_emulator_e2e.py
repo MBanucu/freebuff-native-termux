@@ -287,12 +287,12 @@ class AndroidE2ESkipTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("android_e2e", E2E)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        self.assertIn("SetupFlowTest#aMainScreenOffersTheThreeActions",
+        self.assertIn("SetupFlowTest#aHomeShowsPreflightStatusAndActions",
                       module.UI_ONLY_CLASSES)
-        self.assertIn("SetupFlowTest#bConsentDialogStatesTheDownload",
+        self.assertIn("SetupFlowTest#bConsentShowsTheDownloadSourcesAndCommand",
                       module.UI_ONLY_CLASSES)
         self.assertIn("TerminalPaneTest", module.UI_ONLY_CLASSES)
-        self.assertNotIn("cCheckReportsThroughTermux", module.UI_ONLY_CLASSES)
+        self.assertNotIn("cCheckRendersTheStatusCard", module.UI_ONLY_CLASSES)
 
     def test_without_require_device_a_missing_device_is_a_77(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -401,13 +401,13 @@ class AndroidE2ERecordingTests(unittest.TestCase):
 
     def test_the_instrumentation_mark_parser_keeps_names_and_the_device_clock(self):
         marks = self.module().parse_marks(
-            "start\tSetupFlowTest#aMainScreenOffersTheThreeActions\t100\t3\t7\n"
-            "failed\tSetupFlowTest#aMainScreenOffersTheThreeActions\t200\t\t\n"
+            "start\tSetupFlowTest#aHomeShowsPreflightStatusAndActions\t100\t3\t7\n"
+            "failed\tSetupFlowTest#aHomeShowsPreflightStatusAndActions\t200\t\t\n"
             "start\tDeniedPermissionTest#asks\t300\t\t\tdevice_elapsed\n"
             "not a mark\n")
         self.assertEqual(3, len(marks))
         self.assertEqual("start", marks[0]["kind"])
-        self.assertEqual("SetupFlowTest#aMainScreenOffersTheThreeActions",
+        self.assertEqual("SetupFlowTest#aHomeShowsPreflightStatusAndActions",
                          marks[0]["name"])
         self.assertEqual(100, marks[0]["device_ns"])
         self.assertEqual(3, marks[0]["n"])
@@ -432,7 +432,7 @@ class AndroidE2ERecordingTests(unittest.TestCase):
 
     def test_a_line_without_a_device_clock_is_not_a_mark(self):
         marks = self.module().parse_marks(
-            "start\tSetupFlowTest#aMainScreenOffersTheThreeActions\tunknown\n"
+            "start\tSetupFlowTest#aHomeShowsPreflightStatusAndActions\tunknown\n"
             "start\tDeniedPermissionTest#asks\t\n")
         self.assertEqual([], marks)
 

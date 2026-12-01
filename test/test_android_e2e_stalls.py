@@ -132,13 +132,13 @@ PLAY_PROTECT_WINDOW = (
 
 MARKS = (
     "start\tio.github.mbanucu.freebuffnative.SetupFlowTest"
-    "#aMainScreenOffersTheThreeActions\t1000000100\t\t\n"
+    "#aHomeShowsPreflightStatusAndActions\t1000000100\t\t\n"
     "start\tio.github.mbanucu.freebuffnative.SetupFlowTest"
-    "#bConsentDialogStatesTheDownload\t1000000200\t\t\n"
+    "#bConsentShowsTheDownloadSourcesAndCommand\t1000000200\t\t\n"
     "start\tio.github.mbanucu.freebuffnative.SetupFlowTest"
-    "#cCheckReportsThroughTermux\t1000000300\t\t\n"
+    "#cCheckRendersTheStatusCard\t1000000300\t\t\n"
     "start\tio.github.mbanucu.freebuffnative.DeniedPermissionTest"
-    "#asksForThePermissionAndExplainsADenial\t1000000400\t\t\n"
+    "#asksForThePermissionAndKeepsTheDenialHonest\t1000000400\t\t\n"
 )
 
 FAKE_SCREENSTREAM = '''"""The two members test/android-e2e.py uses from screenstream_client."""

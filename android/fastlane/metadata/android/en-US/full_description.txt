@@ -4,10 +4,10 @@ freebuff-native runs the official freebuff binary directly on the Android kernel
 
 This app is the setup companion. It does not contain freebuff and it does not install anything by itself:
 
-- it checks whether Termux is installed,
-- it shows exactly what will be downloaded, and how much,
+- its shared setup home checks whether Termux is installed and whether this app may run commands in it,
+- it shows exactly what will be downloaded, and how much, on a consent page with the exact command,
 - with your consent, it sends one command to Termux that installs the package and fetches the release,
-- afterwards it can report the state of your install through the installer's own --check,
+- afterwards it can report the state of your install through the installer's own --check on a read-only result screen, with copy,
 - and it explains how to fix the one Termux setting that blocks commands from other apps.
 
 Requirements:
@@ -19,7 +19,7 @@ Requirements:
 
 What gets downloaded, and from where:
 
-- the freebuff-native package, from a signed APT repository hosted on GitHub Pages,
+- the freebuff-native package and its prebuilt spawn shim, from a signed APT repository hosted on GitHub Pages,
 - the glibc runtime, from the termux-glibc repository,
 - the official freebuff release, from its GitHub releases, verified against the sha256 published with it.
 

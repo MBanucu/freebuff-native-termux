@@ -87,16 +87,18 @@ and has no path for them.
 
 ## F-Droid
 
-`android/` builds `freebuff-termux-setup`, a setup companion, not a freebuff distribution. It detects Termux,
-shows the download budget, asks for consent, sends one command through
-`RUN_COMMAND`, and reports `--check` output back in a read-only terminal log
-pane with scrollback and copy.
+`android/` builds `freebuff-termux-setup`, a setup companion, not a freebuff
+distribution. It runs the shared `termux-setup-framework` home/preflight, shows
+the download budget and sources on the consent page, sends one command through
+`RUN_COMMAND`, and reports `--check` output on the shared result screen with a
+read-only terminal and copy.
 
 Before a submission:
 
 - ~~build it and run it on a device~~: CI compiles it, and `test/android-e2e.py`
-  runs six instrumentation tests against a real Termux, including the
-  read-only log pane's long output, scroll-back and copy paths;
+  runs the instrumentation tests against a real Termux, including the shared
+  home/preflight, consent page, real check result and the result terminal's
+  copy path;
 - ~~add screenshots~~: the e2e run records the flow with screenstream and can
   still write the fastlane stills (`--screenshots`);
 - ~~tag the release~~: done, `android-v0.1.0`;
