@@ -68,8 +68,12 @@ public final class TerminalPaneTest {
         Scrolling.click(device, By.res(FRAMEWORK + "setup_check"));
         assertTrue("the shared result screen appears",
                 device.wait(Until.hasObject(By.text("Check freebuff")), LONG));
+        // The terminal publishes itself as a virtual accessibility host, and
+        // AAT does not copy the view id onto that synthesized node.  Find it
+        // by class here; the view id is still asserted through findViewById.
         assertNotNull("the result terminal is on screen",
-                Scrolling.find(device, By.res(FRAMEWORK + "setup_terminal")));
+                device.wait(Until.findObject(
+                        By.clazz(TerminalView.class.getName())), LONG));
         activity = TerminalPane.activity();
         assertNotNull("the resumed activity owns the pane", activity);
         screenstream.markTest();
@@ -92,8 +96,9 @@ public final class TerminalPaneTest {
         assertTrue("the check contract is a row",
                 visible.contains("SETUP_INSTALLED="));
 
-        assertNotNull("the pane host is reachable by its view id",
-                TerminalPane.hostByViewId());
+        assertNotNull("the pane is reachable by its view id", TerminalPane.view());
+        assertNotNull("the pane host is in the accessibility tree",
+                TerminalPane.host());
         Rect bounds = TerminalPane.bounds();
         assertNotNull("the pane host node is in the tree", bounds);
         assertTrue("the pane starts inside the display", bounds.left >= 0);

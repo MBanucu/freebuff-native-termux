@@ -11,7 +11,6 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
 import androidx.test.runner.lifecycle.Stage;
 
 import java.util.Collection;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.mbanucu.terminal.TerminalView;
@@ -28,7 +27,6 @@ import io.github.mbanucu.terminal.TerminalView;
 final class TerminalPane {
 
     static final String PACKAGE = "io.github.mbanucu.freebuffnative";
-    private static final String ID = PACKAGE + ":id/setup_terminal";
     private static final String TERMINAL_CLASS =
             "io.github.mbanucu.terminal.TerminalView";
     private static final int UI_AUTOMATION_FLAGS =
@@ -78,33 +76,16 @@ final class TerminalPane {
         return text.get();
     }
 
-    /** The host node found only through its view id, or null. */
-    static AccessibilityNodeInfo hostByViewId() {
-        AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation()
-                .getUiAutomation(UI_AUTOMATION_FLAGS).getRootInActiveWindow();
-        if (root == null) {
-            return null;
-        }
-        List<AccessibilityNodeInfo> matches =
-                root.findAccessibilityNodeInfosByViewId(ID);
-        return matches.isEmpty() ? null : matches.get(0);
-    }
-
     /** The host accessibility node that owns the virtual row nodes. */
     static AccessibilityNodeInfo host() {
-        AccessibilityNodeInfo host = hostByViewId();
-        if (host != null) {
-            return host;
-        }
         AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation()
                 .getUiAutomation(UI_AUTOMATION_FLAGS).getRootInActiveWindow();
         return root == null ? null : findTerminal(root);
     }
 
     /**
-     * The host node's bounds.  AAT 0.3.1 fills {@code viewIdResourceName}, so
-     * the host is normally found by id; the class-name walk stays as a guard
-     * for a node the framework has not refreshed yet.
+     * The host node's bounds.  AAT synthesizes the terminal host node itself
+     * and does not copy the view id onto it, so the host is found by its class.
      */
     static Rect bounds() {
         AccessibilityNodeInfo host = host();
