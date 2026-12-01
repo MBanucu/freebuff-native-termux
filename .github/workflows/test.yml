@@ -86,6 +86,13 @@ jobs:
       - name: Emulator wrapper tests (no emulator)
         run: python3 test/test_emulator_e2e.py
 
+      # The device acceptance helper gets the same treatment: a fake adb
+      # stalls an install and serves a Play Protect dump, so the timeout,
+      # the evidence files and the one-text-tap retry are checked without a
+      # phone or the screenstream client.
+      - name: Android e2e install-stall tests (no device)
+        run: python3 test/test_android_e2e_stalls.py
+
       # The action splits `script` on newlines; an inlined block is not one
       # shell and cannot close an `if` across lines. This is the check that
       # caught the real failure in run 46292761339.

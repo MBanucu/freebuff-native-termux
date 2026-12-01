@@ -182,6 +182,7 @@ bash test/repo-test.sh        # apt repo: indexes, Release, signing, freebuff-re
 bash test/tur-test.sh         # TUR recipe: its install step, in a throwaway prefix
 bash test/android-test.sh     # Android: manifest, resources, F-Droid metadata
 python3 test/test_emulator_e2e.py  # emulator wrapper: fake adb, exit-77 handling
+python3 test/test_android_e2e_stalls.py  # e2e helper: bounded adb, stall evidence
 python3 test/android-e2e.py   # Android, on a device: records and drives the app
 bash ci/emulator-e2e.sh --preflight  # hosted-emulator preflight, no AVD booted
 ```
@@ -191,7 +192,11 @@ is convenient by hand and wrong in post-merge CI: `ci/emulator-e2e.sh` passes
 `--require-device` and still treats a 77 as a failure, and the deviceless tests
 exercise both halves of that rule.  Recording needs `screenstream-client==0.5.1`
 (`pip install`) and the matching APK (`SCREENSTREAM_APK`); the script refuses to
-fall back to stills when the recorder is unavailable.
+fall back to stills when the recorder is unavailable.  Every adb call is
+bounded: an install gets 300 s (`--install-timeout` lowers it), a shell command
+60 s and `am instrument` 600 s.  A stalled install writes `screen.png`,
+`ui.xml` and `window.txt` into the run directory, answers Play Protect's
+"Don't send" by its text and retries that install once.
 
 Each installer test builds a throwaway prefix under `mktemp -d` with a stub
 glibc loader that asserts the binary it was handed exists, so the suite
