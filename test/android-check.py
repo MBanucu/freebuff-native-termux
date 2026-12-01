@@ -201,8 +201,8 @@ for artifact in runtime_modules:
     check('module = "io.github.mbanucu:' + artifact + '"' in catalog
           and 'version.ref = "' + artifact + '"' in catalog,
           "the catalog exposes " + artifact + " by module coordinate")
-check(catalog_version("android-accessible-terminal") == "0.3.0",
-      "the read-only log pane is pinned to AAT 0.3.0",
+check(catalog_version("android-accessible-terminal") == "0.3.1",
+      "the read-only log pane is pinned to AAT 0.3.1",
       catalog_version("android-accessible-terminal"))
 
 runtime = [line.strip() for line in gradle.splitlines()
