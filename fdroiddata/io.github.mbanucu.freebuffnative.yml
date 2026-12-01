@@ -62,7 +62,7 @@ MaintainerNotes: |-
   describes is performed by Termux, not by this app. If a reviewer reads the
   permission list, that is why.
 
-  The runtime dependencies are io.github.mbanucu:termux-setup-framework:0.2.0
+  The runtime dependencies are io.github.mbanucu:termux-setup-framework:0.2.1
   (GPL-3.0-or-later), which now owns the shared home/consent/run/result
   screens, the preflight and the Termux transport, and brings
   io.github.mbanucu:termux-run-command:0.1.0 and
