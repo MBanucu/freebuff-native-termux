@@ -188,6 +188,7 @@ int sigaction(int signum, const glibc_sigaction_t *act,
 
 __attribute__((constructor)) static void shim_install_sigsys_at_startup(void)
 {
+    shim_log("loaded", "the spawn/SIGSYS shim constructor ran");
     (void)shim_install_sigsys();
 }
 

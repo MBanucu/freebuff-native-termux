@@ -518,19 +518,13 @@ build_e2e_shim() {
 }
 
 configure_shim_log() {
-    cat > "$OUT/termux-shim-log.sh" <<'EOF'
-#!/data/data/com.termux/files/usr/bin/bash
-set -u
-line='export FREEBUFF_SHIM_LOG=$HOME/shim.log'
-for f in "$HOME/.profile" "$HOME/.bash_profile"; do
-    touch "$f"
-    grep -qxF "$line" "$f" || printf '%s\n' "$line" >> "$f"
-done
-EOF
-    push_termux_file "$OUT/termux-shim-log.sh" \
-        "$TERMUX_HOME/ci-termux-shim-log.sh"
-    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" \
-        "$TERMUX_PREFIX/bin/bash" "$TERMUX_HOME/ci-termux-shim-log.sh" \
+    # Termux's /etc/profile sources profile.d for `bash -lc`, which is how the
+    # app's check starts.  This only enables the shim's diagnostic log; the
+    # wrapper and the installer's wrapper check are untouched.
+    printf 'export FREEBUFF_SHIM_LOG="$HOME/shim.log"\n' \
+        > "$OUT/freebuff-shim-log.sh"
+    push_termux_file "$OUT/freebuff-shim-log.sh" \
+        "$TERMUX_PREFIX/etc/profile.d/freebuff-shim-log.sh" \
         || die "could not enable FREEBUFF_SHIM_LOG for the app check"
 }
 
