@@ -224,6 +224,38 @@ class WrapperPreflightTests(unittest.TestCase):
         self.assertIn("positive integer", done.stderr)
 
 
+class NativeSkipReasonTests(unittest.TestCase):
+    def provisioning_skip(self, native_check, native):
+        with tempfile.TemporaryDirectory() as directory:
+            env = os.environ.copy()
+            env["EMULATOR_OUT"] = directory
+            env["NATIVE_CHECK"] = native_check
+            env.pop("NATIVE_REASON", None)
+            done = subprocess.run(
+                ["bash", "-c",
+                 'source "$1"; NATIVE=$3; skip_native_in_provisioning; '
+                 'printf "\\nRESULT:%s|%s" "$NATIVE" "$NATIVE_REASON"',
+                 "_", str(SCRIPT), native_check, native],
+                env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(0, done.returncode, done.stderr)
+        result = done.stdout.rsplit("RESULT:", 1)[1]
+        return result.split("|", 1)
+
+    def test_the_workflow_skip_names_the_opt_in_issues_and_gate(self):
+        native, reason = self.provisioning_skip("skip", "0")
+        self.assertEqual("0", native)
+        for needle in ("NATIVE_CHECK=skip", "opt-in", "#71", "#74", "aarch64"):
+            self.assertIn(needle, reason)
+        self.assertNotIn("--skip-native-check", reason)
+
+    def test_the_cli_skip_reason_is_unchanged(self):
+        native, reason = self.provisioning_skip("required", "0")
+        self.assertEqual("0", native)
+        self.assertEqual(
+            "--skip-native-check: the native install check is a follow-up",
+            reason)
+
+
 class WrapperExitHandlingTests(unittest.TestCase):
     def test_check_test_status_passes_zero(self):
         done = subprocess.run(
