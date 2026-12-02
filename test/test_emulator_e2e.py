@@ -7,8 +7,9 @@ skip, and the release fixture is the GitHub API's shape.  The hosted job still
 needs a real AVD; these tests keep the fail-closed parts honest.
 """
 
-import json
+import hashlib
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -222,6 +223,81 @@ class WrapperPreflightTests(unittest.TestCase):
             done = run_wrapper(["--native-timeout", "0"], env)
         self.assertNotEqual(0, done.returncode)
         self.assertIn("positive integer", done.stderr)
+
+
+class TermuxPropertiesRetryTests(unittest.TestCase):
+    EXAMPLE = "89094537f49531dc9b380a0dec3a441b2fb92577e0a4f1db505790eb8b7025b0"
+    REMOTE = "/data/data/com.termux/files/home/.termux/termux.properties"
+    LOCAL = b"allow-external-apps=true\n"
+    EXPECTED = hashlib.sha256(LOCAL).hexdigest()
+
+    def push(self, directory, digests, attempts=None):
+        """Run push_termux_file against a fake adb returning the given hashes."""
+        bin_dir = Path(directory) / "bin"
+        bin_dir.mkdir(parents=True)
+        state = Path(directory) / "hash-count"
+        state.write_text("0\n", encoding="utf-8")
+        digest_file = Path(directory) / "digests"
+        digest_file.write_text("\n".join(digests) + "\n", encoding="utf-8")
+        write_executable(bin_dir / "adb", f"""#!/bin/sh
+state="{state}"
+digests="{digest_file}"
+case " $* " in
+    *sha256sum*)
+        n=$(cat "$state" 2>/dev/null || printf 0)
+        n=$((n + 1))
+        printf '%s\\n' "$n" > "$state"
+        digest=$(sed -n "${{n}}p" "$digests")
+        [ -n "$digest" ] || digest=$(tail -n 1 "$digests")
+        printf '%s  %s\\n' "$digest" "{self.REMOTE}"
+        ;;
+esac
+exit 0
+""")
+        out = Path(directory) / "out"
+        out.mkdir()
+        local = Path(directory) / "termux.properties"
+        local.write_bytes(self.LOCAL)
+        env = os.environ.copy()
+        env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
+        env["EMULATOR_OUT"] = str(out)
+        code = 'source "$1"; SERIAL=emulator-5554; push_termux_file "$2" "$3"'
+        args = ["bash", "-c", code, "_", str(SCRIPT), str(local), self.REMOTE]
+        if attempts is not None:
+            code = ('source "$1"; SERIAL=emulator-5554; '
+                    'push_termux_file "$2" "$3" "$4"')
+            args = ["bash", "-c", code, "_", str(SCRIPT), str(local),
+                    self.REMOTE, str(attempts)]
+        done = subprocess.run(args, cwd=ROOT, env=env, capture_output=True,
+                              text=True, timeout=30)
+        checks = int(state.read_text(encoding="utf-8").strip())
+        return done, checks, out
+
+    def test_a_late_bootstrap_copy_is_retried(self):
+        with tempfile.TemporaryDirectory() as directory:
+            done, checks, out = self.push(
+                directory, [self.EXAMPLE, self.EXPECTED], attempts=3)
+            log = (out / "run.log").read_text(encoding="utf-8")
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertEqual(2, checks)
+        self.assertIn(self.EXAMPLE, log)
+        self.assertIn("attempt 1/3", log)
+        self.assertIn("retrying in 1 s", log)
+
+    def test_a_permanent_mismatch_still_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            done, checks, _ = self.push(directory, [self.EXAMPLE], attempts=3)
+        self.assertNotEqual(0, done.returncode)
+        self.assertEqual(3, checks)
+        self.assertIn("Termux:" + self.REMOTE, done.stderr)
+        self.assertIn(self.EXAMPLE, done.stderr)
+        self.assertIn(self.EXPECTED, done.stderr)
+
+    def test_the_default_is_a_single_attempt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            done, checks, _ = self.push(directory, [self.EXAMPLE])
+        self.assertNotEqual(0, done.returncode)
+        self.assertEqual(1, checks)
 
 
 class NativeSkipReasonTests(unittest.TestCase):
