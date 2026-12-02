@@ -98,6 +98,8 @@ typedef int (*execve_fn)(const char *, char *const[], char *const[]);
 typedef int (*posix_spawn_fn)(pid_t *, const char *, const void *,
                               const void *, char *const[], char *const[]);
 
+static void shim_log(const char *what, const char *detail);
+
 typedef struct {
     void *ss_sp;
     int ss_flags;
@@ -138,27 +140,55 @@ static void shim_sigsys(int signo, void *info, void *context)
 {
     int code = info ? *(int *)((char *)info + 8) : -1;
     if (signo == SIGSYS && code == SYS_SECCOMP && context) {
+        shim_log("sigsys", "seccomp -> ENOSYS");
         ((shim_ucontext_t *)context)->SHIM_RETURN_REG =
             (unsigned long)-ENOSYS;
         return;
     }
+    shim_log("sigsys", "unhandled");
     _exit(128 + SIGSYS);
 }
 
-__attribute__((constructor)) static void shim_install_sigsys(void)
+static sigaction_fn real_sigaction;
+
+static int shim_install_sigsys(void)
 {
-    static sigaction_fn real;
     glibc_sigaction_t sa;
     unsigned char *p = (unsigned char *)&sa;
     size_t i;
 
-    if (!real) real = (sigaction_fn)dlsym(RTLD_NEXT, "sigaction");
-    if (!real) return;
+    if (!real_sigaction)
+        real_sigaction = (sigaction_fn)dlsym(RTLD_NEXT, "sigaction");
+    if (!real_sigaction) return -1;
 
     for (i = 0; i < sizeof(sa); i++) p[i] = 0;
     sa.handler = (void *)shim_sigsys;
     sa.flags = SA_SIGINFO | SA_RESTART;
-    (void)real(SIGSYS, &sa, NULL);
+    return real_sigaction(SIGSYS, &sa, NULL);
+}
+
+/*
+ * Bun 1.3.x registers a SA_RESETHAND SIGSYS handler while bun.spawnSync runs.
+ * That handler does not write -ENOSYS, and the reset turns the next trap into
+ * a fatal SIGSYS.  Keep our seccomp handler installed across those calls; the
+ * program's other signal handlers are untouched.
+ */
+int sigaction(int signum, const glibc_sigaction_t *act,
+              glibc_sigaction_t *oldact)
+{
+    if (!real_sigaction)
+        real_sigaction = (sigaction_fn)dlsym(RTLD_NEXT, "sigaction");
+    if (!real_sigaction) return -1;
+    if (signum == SIGSYS && act) {
+        shim_log("sigaction", "SIGSYS replaced with the seccomp handler");
+        return shim_install_sigsys();
+    }
+    return real_sigaction(signum, act, oldact);
+}
+
+__attribute__((constructor)) static void shim_install_sigsys_at_startup(void)
+{
+    (void)shim_install_sigsys();
 }
 
 static void shim_log(const char *what, const char *detail)

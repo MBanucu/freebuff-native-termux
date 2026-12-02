@@ -517,6 +517,23 @@ build_e2e_shim() {
     [ -s "$out" ] || die "the spawn/SIGSYS shim is empty"
 }
 
+configure_shim_log() {
+    cat > "$OUT/termux-shim-log.sh" <<'EOF'
+#!/data/data/com.termux/files/usr/bin/bash
+set -u
+line='export FREEBUFF_SHIM_LOG=$HOME/shim.log'
+for f in "$HOME/.profile" "$HOME/.bash_profile"; do
+    touch "$f"
+    grep -qxF "$line" "$f" || printf '%s\n' "$line" >> "$f"
+done
+EOF
+    push_termux_file "$OUT/termux-shim-log.sh" \
+        "$TERMUX_HOME/ci-termux-shim-log.sh"
+    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" \
+        "$TERMUX_PREFIX/bin/bash" "$TERMUX_HOME/ci-termux-shim-log.sh" \
+        || die "could not enable FREEBUFF_SHIM_LOG for the app check"
+}
+
 install_native() {
     need timeout "install coreutils"
     need curl
@@ -596,6 +613,7 @@ install_native() {
 
     NATIVE_SECONDS=$((SECONDS - started))
     NATIVE_READY=1
+    configure_shim_log
     NATIVE_REASON="freebuff-native --check exited 0"
     NATIVE_STAGE=""
     log "freebuff-native is installed and --check passed"
@@ -676,6 +694,10 @@ finish() {
                 > "$OUT/logcat.txt" 2>&1 || true
         else
             adb -s "$SERIAL" logcat -d -t 500 > "$OUT/logcat.txt" 2>&1 || true
+        fi
+        if [ "${NATIVE_READY:-0}" -eq 1 ]; then
+            timeout 20 adb -s "$SERIAL" exec-out run-as "$TERMUX_PACKAGE" \
+                cat "$TERMUX_HOME/shim.log" > "$OUT/shim.log" 2>/dev/null || true
         fi
         adb devices > "$OUT/adb-devices.txt" 2>&1 || true
     fi

@@ -151,6 +151,17 @@ else
     expect_contains "$out" 'pidfd_open=-1 errno=38' 'pidfd_open falls back with ENOSYS'
 fi
 
+begin 'a SIGSYS handler installed by the program is kept seccomp-safe'
+out=$(LD_PRELOAD="$SHIM" "$WORK/sigsys-probe" --override 2>&1)
+status=$?
+if [[ $status == 77 ]]; then
+    printf 'SKIP: %s\n' "$out"
+else
+    expect_status 0 "$status" 'the override probe survives both traps'
+    expect_contains "$out" 'statx=-1 errno=38' 'the reinstalled handler still returns ENOSYS'
+    expect_contains "$out" 'pidfd_open=-1 errno=38' 'the second trap is not fatal'
+fi
+
 # ------------------------------------------------------------------- result --
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

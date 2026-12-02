@@ -229,6 +229,7 @@ class WrapperPreflightTests(unittest.TestCase):
         text = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("shim/freebuff-spawn-shim.c", text)
         self.assertIn("FREEBUFF_SHIM_PREBUILT", text)
+        self.assertIn("FREEBUFF_SHIM_LOG", text)
         remote = (ROOT / "ci" / "termux-native-install.sh").read_text(
             encoding="utf-8")
         self.assertIn("FREEBUFF_SHIM_PREBUILT", remote)

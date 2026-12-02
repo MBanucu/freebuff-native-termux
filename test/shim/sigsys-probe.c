@@ -20,8 +20,10 @@
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
+#include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -32,7 +34,14 @@
 #define AUDIT_ARCH_NATIVE AUDIT_ARCH_AARCH64
 #endif
 
-int main(void)
+static void ignore_sigsys(int signo, siginfo_t *info, void *context)
+{
+    (void)signo;
+    (void)info;
+    (void)context;
+}
+
+int main(int argc, char **argv)
 {
     struct sock_filter filter[] = {
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
@@ -59,6 +68,21 @@ int main(void)
         return 1;
     }
 
+    if (argc > 1 && strcmp(argv[1], "--override") == 0) {
+        /* Bun 1.3.x installs a SA_RESETHAND SIGSYS handler for spawnSync.  The
+         * shim must keep its own handler installed instead; without the shim
+         * the first trap returns the syscall number and the reset kills the
+         * process on the second one. */
+        struct sigaction sa;
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_sigaction = ignore_sigsys;
+        sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+        if (sigaction(SIGSYS, &sa, NULL) != 0) {
+            perror("sigaction");
+            return 1;
+        }
+    }
+
     errno = 0;
     rc = syscall(SYS_statx, AT_FDCWD, ".", 0, 0, 0);
     printf("statx=%ld errno=%d\n", rc, errno);
@@ -73,8 +97,16 @@ int main(void)
 #else
 
 #include <stdio.h>
+#include <string.h>
 
-int main(void)
+static void ignore_sigsys(int signo, siginfo_t *info, void *context)
+{
+    (void)signo;
+    (void)info;
+    (void)context;
+}
+
+int main(int argc, char **argv)
 {
     puts("SKIP: the seccomp trap probe needs Linux x86_64 or aarch64");
     return 77;
