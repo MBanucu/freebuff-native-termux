@@ -79,9 +79,12 @@ metadata`**. Do not require `Termux smoke build`, which never runs on a PR.
 `.github/workflows/emulator-e2e.yml` runs on every push to `main` and on demand.
 It boots a fresh API 35 `google_apis` `x86_64` AVD, installs the debuggable
 Termux universal APK, enables `allow-external-apps=true` through `run-as`,
-installs the x86_64 `freebuff-native` package (the release `.deb`, with the APT
-installer as a fallback), installs the app and androidTest APKs, and runs
-`test/android-e2e.py`.  The run is recorded with screenstream: the MP4,
+installs the app and androidTest APKs, and runs `test/android-e2e.py`.  The
+x86_64 `freebuff-native` install is opt-in while its installer is broken: a
+push and a default `workflow_dispatch` skip the 540 MB probe and record the
+native check as a follow-up instead of spending the 600 s budget.  Dispatch
+with `native_check=true` to reproduce the probe (the release `.deb`, with the
+APT installer as a fallback).  The run is recorded with screenstream: the MP4,
 `run.json`, the UI event/snapshot files and one frame per test are kept in
 `out/emulator/screenstream` and uploaded with the rest of the evidence.  The
 suite includes `SetupFlowTest`, which drives the shared home/consent screens and
@@ -94,17 +97,20 @@ process's clock stood in), and a failed mark carries the raw reply or exception.
 
 This is **x86_64 compatibility coverage, not the verified target.** A missing
 emulator, a missing Termux, a failed native install or a `test/android-e2e.py`
-exit 77 fails the job; a skip is never green. The 540 MB native install has a
-bounded budget: if it exceeds that budget, the UI, consent and denied-permission
-tests still run, and `native-check.txt` records the native check as an explicit
-follow-up rather than a pass. Logs, instrumentation output, the recording and
-its per-test frames are uploaded on every run, and the job summary links the
-artifact.
+exit 77 fails the job; a skip is never green. When the opt-in probe runs, the
+540 MB install has a bounded 600 s budget: if it exceeds that budget, the UI,
+consent and denied-permission tests still run, and `native-check.txt` records
+the native check as an explicit follow-up rather than a pass. A skipped probe
+is recorded the same way, with a reason that names this opt-in and #71. Logs,
+instrumentation output, the recording and its per-test frames are uploaded on
+every run, and the job summary links the artifact.
 
 The release gate remains the self-hosted exact-device **aarch64** run on the
-Blackview XPLORE 2 (Dimensity 8300, DokeOS). An SDK emulator cannot reproduce
-arm64, the vendor runtime or OEM power behaviour, so this job extends coverage;
-it does not replace that device.
+Blackview XPLORE 2 (Dimensity 8300, DokeOS), and it remains the native gate
+while the x86_64 probe is opt-in. An SDK emulator cannot reproduce arm64, the
+vendor runtime or OEM power behaviour, so this job extends coverage; it does
+not replace that device. #74 restores the required x86_64 check on push after
+the fixed installer release.
 
 ### Termux smoke gate
 

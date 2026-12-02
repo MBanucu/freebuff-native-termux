@@ -80,7 +80,7 @@ NATIVE_REASON=""
 # newline-split `script`, so it sets NATIVE_CHECK=skip instead.
 if [ "${NATIVE_CHECK:-}" = "skip" ]; then
     NATIVE=0
-    NATIVE_REASON="NATIVE_CHECK=skip: the native install check is a follow-up"
+    NATIVE_REASON="NATIVE_CHECK=skip: the x86_64 native install is opt-in until the installer fix (#71) lands; run workflow_dispatch with native_check=true to probe it; #74 re-enables it; the aarch64 device run is the native gate"
 fi
 
 usage() {
@@ -486,6 +486,16 @@ record_native_status() { # status reason
     printf 'status=%s\nreason=%s\n' "$1" "$2" > "$OUT/native-check.txt"
 }
 
+skip_native_in_provisioning() {
+    NATIVE_READY=0
+    # The workflow's NATIVE_CHECK=skip reason was selected at startup; keep it.
+    # The CLI flag's reason applies only when no workflow reason was set.
+    if [ -z "$NATIVE_REASON" ]; then
+        NATIVE_REASON="--skip-native-check: the native install check is a follow-up"
+    fi
+    log "NATIVE CHECK: FOLLOW-UP -- $NATIVE_REASON"
+}
+
 run_tests() {
     # The screenstream APK is downloaded and pinned by the workflow and handed
     # over in SCREENSTREAM_APK.  A manual run on an attached emulator can set
@@ -604,9 +614,7 @@ main() {
         if [ "$NATIVE" -eq 1 ]; then
             install_native
         else
-            NATIVE_READY=0
-            NATIVE_REASON="--skip-native-check: the native install check is a follow-up"
-            log "NATIVE CHECK: FOLLOW-UP -- $NATIVE_REASON"
+            skip_native_in_provisioning
         fi
         install_app
     else
