@@ -7,12 +7,15 @@ skip, and the release fixture is the GitHub API's shape.  The hosted job still
 needs a real AVD; these tests keep the fail-closed parts honest.
 """
 
+import gzip
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,6 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 SCRIPT = ROOT / "ci" / "emulator-e2e.sh"
+PRESEED = ROOT / "ci" / "native-preseed.sh"
 PROBE = ROOT / "ci" / "emulator_probe.py"
 E2E = ROOT / "test" / "android-e2e.py"
 
@@ -205,17 +209,32 @@ class WrapperPreflightTests(unittest.TestCase):
         self.assertNotEqual(0, done.returncode)
         self.assertIn("x86_64 compatibility coverage", done.stderr)
 
-    def test_the_install_keeps_stdin_and_trusts_the_marker(self):
-        # `adb exec-in` closes the session when it sees stdin EOF: `</dev/null`
-        # returned 0 before the remote script ran (run 46303273180). stdin must
-        # stay attached, and the marker written by the install script must be
-        # read before the exit code, because a remote script that fails has
-        # returned 0 over exec-in before.
+    def test_the_install_uses_adb_shell_and_trusts_the_marker(self):
+        # `adb exec-in` waits for stdin after the remote command exits, so a
+        # complete install was reported as a 300s timeout (run 46883564911).
+        # The install must use `adb shell`, which returns with the command, and
+        # still read the blocker/marker from the device log before the status.
         text = SCRIPT.read_text(encoding="utf-8")
-        self.assertNotIn('"${install_args[@]}" </dev/null', text)
+        self.assertIn("shell run-as", text)
+        self.assertNotIn("exec-in run-as", text)
         marker = text.index('s/^NATIVE INSTALL BLOCKED: //p')
         self.assertLess(marker, text.index("case $status in", marker))
         self.assertIn('if [ -n "$blocker" ]', text)
+
+    def test_the_e2e_installs_the_workspace_sigsys_shim(self):
+        # Bun 1.3.x calls statx directly; Android's app seccomp policy traps it.
+        # The e2e must build the workspace shim and hand it to the remote
+        # installer before --download, or the app check only sees the older
+        # prebuilt shim from the release deb.
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("shim/freebuff-spawn-shim.c", text)
+        self.assertIn("FREEBUFF_SHIM_PREBUILT", text)
+        self.assertIn("FREEBUFF_SHIM_LOG", text)
+        remote = (ROOT / "ci" / "termux-native-install.sh").read_text(
+            encoding="utf-8")
+        self.assertIn("FREEBUFF_SHIM_PREBUILT", remote)
+        self.assertLess(remote.index("FREEBUFF_SHIM_PREBUILT"),
+                        remote.index('echo "== freebuff-native --download"'))
 
     def test_a_non_positive_native_timeout_is_refused(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -317,19 +336,261 @@ class NativeSkipReasonTests(unittest.TestCase):
         result = done.stdout.rsplit("RESULT:", 1)[1]
         return result.split("|", 1)
 
-    def test_the_workflow_skip_names_the_opt_in_issues_and_gate(self):
+    def test_the_workflow_skip_names_the_explicit_skip_and_gate(self):
         native, reason = self.provisioning_skip("skip", "0")
         self.assertEqual("0", native)
-        for needle in ("NATIVE_CHECK=skip", "opt-in", "#71", "#74", "aarch64"):
+        for needle in ("NATIVE_CHECK=skip", "explicitly skipped", "aarch64"):
             self.assertIn(needle, reason)
+        for stale in ("opt-in", "#71", "#74"):
+            self.assertNotIn(stale, reason)
         self.assertNotIn("--skip-native-check", reason)
 
-    def test_the_cli_skip_reason_is_unchanged(self):
+    def test_the_cli_skip_reason_is_explicit(self):
         native, reason = self.provisioning_skip("required", "0")
         self.assertEqual("0", native)
         self.assertEqual(
-            "--skip-native-check: the native install check is a follow-up",
+            "--skip-native-check: the native install check was explicitly skipped",
             reason)
+
+    def test_the_default_is_a_required_native_check(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = os.environ.copy()
+            env["EMULATOR_OUT"] = directory
+            env.pop("NATIVE_CHECK", None)
+            done = subprocess.run(
+                ["bash", "-c",
+                 'source "$1"; printf "%s|%s" "$NATIVE" "$NATIVE_REASON"',
+                 "_", str(SCRIPT)],
+                env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertEqual("1|", done.stdout)
+
+
+class NativeStatusTests(unittest.TestCase):
+    def run_source(self, code, env=None):
+        merged = os.environ.copy()
+        if env:
+            merged.update(env)
+        return subprocess.run(
+            ["bash", "-c", 'source "$1"; ' + code, "_", str(SCRIPT)],
+            env=merged, capture_output=True, text=True, timeout=30)
+
+    def test_a_complete_check_records_reason_seconds_and_cache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            done = self.run_source(
+                'record_native_status complete '
+                '"freebuff-native --check exited 0" 42 hit',
+                {"EMULATOR_OUT": directory})
+            self.assertEqual(0, done.returncode, done.stderr)
+            text = (Path(directory) / "native-check.txt").read_text(encoding="utf-8")
+        self.assertEqual(
+            "status=complete\n"
+            "reason=freebuff-native --check exited 0\n"
+            "seconds=42\n"
+            "cache=hit\n", text)
+
+    def test_a_required_timeout_is_fatal_and_names_the_stage_log(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "native-install.txt"
+            log.write_text("== freebuff-native --download\n", encoding="utf-8")
+            done = self.run_source(
+                'NATIVE_TIMEOUT=300; require_native_complete 124 "$LOG"',
+                {"EMULATOR_OUT": directory, "LOG": str(log)})
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn("exceeded its 300s budget", done.stderr)
+        self.assertIn("stage log", done.stderr)
+        self.assertIn("native-install.txt", done.stderr)
+
+    def test_a_zero_exit_without_the_marker_is_fatal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "native-install.txt"
+            log.write_text("== freebuff-native --check\n", encoding="utf-8")
+            done = self.run_source(
+                'require_native_complete 0 "$LOG"',
+                {"EMULATOR_OUT": directory, "LOG": str(log)})
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn("without the 'NATIVE INSTALL COMPLETE' marker", done.stderr)
+
+    def test_a_blocked_dpkg_marker_is_fatal_and_names_the_package(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "native-install.txt"
+            log.write_text(
+                "NATIVE INSTALL BLOCKED: dpkg -i failed for "
+                "/data/data/com.termux/files/home/freebuff-native.deb\n",
+                encoding="utf-8")
+            done = self.run_source(
+                'require_native_complete 4 "$LOG"',
+                {"EMULATOR_OUT": directory, "LOG": str(log)})
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn("dpkg -i failed", done.stderr)
+        self.assertIn("freebuff-native.deb", done.stderr)
+
+    def test_a_nonzero_install_is_fatal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "native-install.txt"
+            log.write_text("boom\n", encoding="utf-8")
+            done = self.run_source(
+                'require_native_complete 1 "$LOG"',
+                {"EMULATOR_OUT": directory, "LOG": str(log)})
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn("native install failed (exit 1)", done.stderr)
+
+    def test_a_native_die_writes_the_failed_status(self):
+        with tempfile.TemporaryDirectory() as directory:
+            done = self.run_source(
+                'NATIVE_STAGE=1; die "dpkg -i failed for freebuff-native.deb"',
+                {"EMULATOR_OUT": directory})
+            text = (Path(directory) / "native-check.txt").read_text(
+                encoding="utf-8")
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn("status=failed", text)
+        self.assertIn("dpkg -i failed for freebuff-native.deb", text)
+
+
+class LoaderPatchTests(unittest.TestCase):
+    """The x86_64 app seccomp workaround for Termux's glibc loader.
+
+    The loader calls access(2) before LD_PRELOAD constructors run; Android's app
+    policy traps that call for 64-bit processes.  The CI installer rewrites the
+    fixed __access site to faccessat, verifies both digests and fails closed on
+    any other loader.  These tests exercise the shell patch itself on a
+    synthetic 285,680-byte fixture, so they need no emulator or real payload.
+    """
+
+    REMOTE = ROOT / "ci" / "termux-native-install.sh"
+    LOADER = "ld-linux-x86-64.so.2"
+    OFFSET = 0x274D0
+    SIZE = 285680
+    ORIGINAL = bytes.fromhex(
+        "f3 0f 1e fa b8 15 00 00 00 0f 05 48 3d 00 f0 ff ff "
+        "77 05 c3 0f 1f 40 00")
+    PATCH = bytes.fromhex(
+        "f3 0f 1e fa 89 f2 48 89 fe 6a 9c 5f b8 0d 01 00 00 "
+        "0f 05 85 c0 78 01 c3")
+    PATCH_OCTAL = (
+        r"\0363\0017\0036\0372\0211\0362\0110\0211\0376\0152\0234\0137"
+        r"\0270\0015\0001\0000\0000\0017\0005\0205\0300\0170\0001\0303")
+    ORIGINAL_SHA = "34f2963710e5606e3598f00f16d5efb37b00d68b4d73bc45ac5ae1accc72a7f6"
+    PATCHED_SHA = "ad6da47720793cdb5008934d4cd5c480a9673692d39e9b15d1ba63a878cc5b2d"
+
+    def fixture(self):
+        data = bytearray([0x90]) * self.SIZE
+        data[self.OFFSET:self.OFFSET + len(self.ORIGINAL)] = self.ORIGINAL
+        original = bytes(data)
+        patched = bytearray(original)
+        patched[self.OFFSET:self.OFFSET + len(self.PATCH)] = self.PATCH
+        return original, hashlib.sha256(original).hexdigest(), \
+            hashlib.sha256(patched).hexdigest()
+
+    def run_patch(self, data, original_sha, patched_sha, loader=True):
+        text = self.REMOTE.read_text(encoding="utf-8")
+        start = text.index("sha256_of() {")
+        end = text.index('\nif [ -n "${1:-}" ]; then', start)
+        snippet = text[start:end]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / "prefix"
+            libdir = prefix / "glibc" / "lib"
+            libdir.mkdir(parents=True)
+            path = libdir / self.LOADER
+            if loader:
+                path.write_bytes(data)
+                path.chmod(0o700)
+            script = root / "patch.sh"
+            script.write_text(
+                "set -euo pipefail\n"
+                "uname() { printf '%s\\n' x86_64; }\n"
+                "PREFIX=$TEST_PREFIX\n"
+                "X86_64_LOADER=$TEST_LOADER\n"
+                "X86_64_LOADER_SHA256=$TEST_ORIGINAL_SHA\n"
+                "X86_64_LOADER_PATCHED_SHA256=$TEST_PATCHED_SHA\n"
+                "X86_64_LOADER_PATCH_OFFSET=$TEST_OFFSET\n"
+                "X86_64_LOADER_PATCH=$TEST_PATCH\n"
+                + snippet + "\npatch_x86_64_loader\n",
+                encoding="utf-8")
+            env = os.environ.copy()
+            env.update({
+                "TEST_PREFIX": str(prefix),
+                "TEST_LOADER": self.LOADER,
+                "TEST_ORIGINAL_SHA": original_sha,
+                "TEST_PATCHED_SHA": patched_sha,
+                "TEST_OFFSET": str(self.OFFSET),
+                "TEST_PATCH": self.PATCH_OCTAL,
+            })
+            done = subprocess.run(
+                ["bash", str(script)], cwd=root, env=env,
+                capture_output=True, text=True, timeout=30)
+            after = path.read_bytes() if path.exists() else b""
+        return done, after
+
+    def test_the_constants_pin_the_published_loader_and_patch(self):
+        text = self.REMOTE.read_text(encoding="utf-8")
+        self.assertIn("X86_64_LOADER_SHA256=" + self.ORIGINAL_SHA, text)
+        self.assertIn("X86_64_LOADER_PATCHED_SHA256=" + self.PATCHED_SHA, text)
+        self.assertIn("X86_64_LOADER_PATCH_OFFSET=$((0x274d0))", text)
+        self.assertIn("X86_64_LOADER_PATCH='" + self.PATCH_OCTAL + "'", text)
+        self.assertEqual(self.PATCH, bytes.fromhex(
+            "f30f1efa89f24889fe6a9c5fb80d010000"
+            "0f0585c07801c3"))
+
+    def test_the_patch_is_exact_and_idempotent(self):
+        original, original_sha, patched_sha = self.fixture()
+        done, after = self.run_patch(original, original_sha, patched_sha)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("glibc loader patched", done.stdout)
+        self.assertEqual(patched_sha, hashlib.sha256(after).hexdigest())
+        self.assertEqual(self.PATCH, after[self.OFFSET:self.OFFSET + 24])
+
+        done, after_again = self.run_patch(after, original_sha, patched_sha)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("already patched", done.stdout)
+        self.assertEqual(after, after_again)
+
+    def test_a_different_loader_fails_closed_without_touching_it(self):
+        original, original_sha, patched_sha = self.fixture()
+        changed = bytearray(original)
+        changed[self.OFFSET] ^= 0xFF
+        done, after = self.run_patch(bytes(changed), original_sha, patched_sha)
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn("NATIVE INSTALL BLOCKED", done.stdout)
+        self.assertIn("expected", done.stdout)
+        self.assertEqual(bytes(changed), after)
+
+    def test_a_missing_loader_fails_closed(self):
+        _, original_sha, patched_sha = self.fixture()
+        done, _ = self.run_patch(b"", original_sha, patched_sha, loader=False)
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn("missing glibc loader", done.stdout)
+
+    def test_the_patch_runs_before_the_fatal_app_check(self):
+        text = self.REMOTE.read_text(encoding="utf-8")
+        call = "if ! patch_x86_64_loader; then"
+        self.assertLess(text.index('echo "== freebuff-native --download"'),
+                        text.index(call))
+        self.assertLess(text.index(call),
+                        text.index("== app-like check environment"))
+        self.assertIn(
+            'NATIVE INSTALL BLOCKED: the app-like freebuff --version failed', text)
+        self.assertIn("exit 11", text)
+        self.assertNotIn(") || true\n\necho \"NATIVE INSTALL COMPLETE\"", text)
+
+
+class EmulatorWorkflowTests(unittest.TestCase):
+    def test_the_workflow_requires_the_native_check_on_push(self):
+        workflow = (ROOT / ".github" / "workflows" / "emulator-e2e.yml").read_text(
+            encoding="utf-8")
+        self.assertIn("NATIVE_CHECK:", workflow)
+        self.assertIn("native_check != 'true'", workflow)
+        self.assertIn("&& 'skip' || 'required'", workflow)
+        self.assertIn("ci/native-preseed.sh key", workflow)
+        self.assertIn("actions/cache@v6", workflow)
+
+    def test_the_emulator_exposes_the_cpu_features_the_bun_binary_uses(self):
+        workflow = (ROOT / ".github" / "workflows" / "emulator-e2e.yml").read_text(
+            encoding="utf-8")
+        self.assertIn("-qemu -cpu max", workflow)
+        # `-accel off` would be appended after `-qemu` and parsed by QEMU.
+        self.assertIn("disable-linux-hw-accel: false", workflow)
 
 
 class WrapperExitHandlingTests(unittest.TestCase):
@@ -388,6 +649,266 @@ class WrapperExitHandlingTests(unittest.TestCase):
         self.assertNotEqual(0, done.returncode)
         self.assertIn("Termux is not installed", done.stdout)
         self.assertIn("--require-device", done.stdout)
+
+
+class NativePreseedTests(unittest.TestCase):
+    """The host cache is materialized, verified and re-fetched without a device."""
+
+    VERSION = "0.2.38"
+    NATIVE_VERSION = "v1.2.1"
+    DEB_NAME = "glibc-runner_2.0-3_all.deb"
+
+    @staticmethod
+    def sha(data):
+        return hashlib.sha256(data).hexdigest()
+
+    def fixture(self, directory, extra_index=""):
+        root = Path(directory)
+        http = root / "http"
+        index_dir = http / "glibc" / "dists" / "glibc" / "stable" / "binary-x86_64"
+        deb_dir = http / "glibc" / "pool" / "stable" / "g" / "glibc-runner"
+        index_dir.mkdir(parents=True)
+        deb_dir.mkdir(parents=True)
+
+        deb = b"the published glibc-runner package\n"
+        (deb_dir / self.DEB_NAME).write_bytes(deb)
+        packages = (
+            "Package: glibc-runner\n"
+            "Version: 2.0-3\n"
+            "Filename: pool/stable/g/glibc-runner/%s\n"
+            "SHA256: %s\n%s\n" % (self.DEB_NAME, self.sha(deb), extra_index))
+        (index_dir / "Packages.gz").write_bytes(
+            gzip.compress(packages.encode("utf-8")))
+
+        # The freebuff archive has no ripgrep, so the preseed also resolves the
+        # Termux main index and caches ripgrep plus its pcre2 dependency.
+        termux_dir = http / "termux" / "dists" / "stable" / "main" \
+            / "binary-x86_64"
+        rg_dir = http / "termux" / "pool" / "main" / "r" / "ripgrep"
+        pcre_dir = http / "termux" / "pool" / "main" / "p" / "pcre2"
+        termux_dir.mkdir(parents=True)
+        rg_dir.mkdir(parents=True)
+        pcre_dir.mkdir(parents=True)
+        tools = {
+            "ripgrep_16.0.0_x86_64.deb": b"the published ripgrep package\n",
+            "pcre2_10.49_x86_64.deb": b"the published pcre2 package\n",
+        }
+        (rg_dir / "ripgrep_16.0.0_x86_64.deb").write_bytes(
+            tools["ripgrep_16.0.0_x86_64.deb"])
+        (pcre_dir / "pcre2_10.49_x86_64.deb").write_bytes(
+            tools["pcre2_10.49_x86_64.deb"])
+        termux_packages = (
+            "Package: ripgrep\n"
+            "Version: 16.0.0\n"
+            "Depends: pcre2\n"
+            "Filename: pool/main/r/ripgrep/ripgrep_16.0.0_x86_64.deb\n"
+            "SHA256: %s\n\n"
+            "Package: pcre2\n"
+            "Version: 10.49\n"
+            "Filename: pool/main/p/pcre2/pcre2_10.49_x86_64.deb\n"
+            "SHA256: %s\n"
+            % (self.sha(tools["ripgrep_16.0.0_x86_64.deb"]),
+               self.sha(tools["pcre2_10.49_x86_64.deb"])))
+        (termux_dir / "Packages.gz").write_bytes(
+            gzip.compress(termux_packages.encode("utf-8")))
+
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode="w:gz") as tar:
+            for name, data in (
+                    ("freebuff", b"\177ELF\002\001\001\0/lib/ld-linux-x86-64.so.2\0"),
+                    ("tree-sitter.wasm", b"wasm\n")):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+        archive_bytes = archive.getvalue()
+        archive_path = (http / "releases" / ("freebuff-v" + self.VERSION)
+                        / "freebuff-linux-x64.tar.gz")
+        archive_path.parent.mkdir(parents=True)
+        archive_path.write_bytes(archive_bytes)
+
+        metadata = {
+            "name": "freebuff",
+            "version": self.VERSION,
+            "binaryChecksums": {"linux-x64": self.sha(archive_bytes)},
+        }
+        (http / "latest.json").write_text(
+            json.dumps(metadata, separators=(",", ":")), encoding="utf-8")
+
+        native_deb = b"the freebuff-native release package\n"
+        native_path = http / "native" / "freebuff-native_1.2.1_x86_64.deb"
+        native_path.parent.mkdir(parents=True)
+        native_path.write_bytes(native_deb)
+        release = {
+            "tag_name": self.NATIVE_VERSION,
+            "assets": [{
+                "name": native_path.name,
+                "browser_download_url": native_path.as_uri(),
+                "digest": "sha256:" + self.sha(native_deb),
+            }],
+        }
+        (http / "release.json").write_text(json.dumps(release), encoding="utf-8")
+
+        env = os.environ.copy()
+        env.update({
+            "FREEBUFF_METADATA_URL": (http / "latest.json").as_uri(),
+            "FREEBUFF_RELEASE_BASE": (http / "releases").as_uri(),
+            "FREEBUFF_GLIBC_REPO": (http / "glibc").as_uri(),
+            "FREEBUFF_TERMUX_REPO": (http / "termux").as_uri(),
+            "FREEBUFF_NATIVE_RELEASE_API": (http / "release.json").as_uri(),
+            "FREEBUFF_GLIBC_MIN_PACKAGES": "1",
+            "FREEBUFF_TERMUX_MIN_PACKAGES": "1",
+            "RUNNER_OS": "TestOS",
+            "RUNNER_ARCH": "TestArch",
+        })
+        return env, packages, deb, tools
+
+    def preseed(self, env, *args):
+        return subprocess.run(
+            ["bash", str(PRESEED), *args], cwd=ROOT, env=env,
+            capture_output=True, text=True, timeout=90)
+
+    def key(self, env, scratch):
+        done = self.preseed(env, "key", "--scratch", str(scratch))
+        self.assertEqual(0, done.returncode, done.stderr)
+        return done.stdout.strip()
+
+    def materialize(self, env, payload, scratch, key=None, state=None):
+        args = ["materialize", "--dir", str(payload), "--scratch", str(scratch)]
+        if key:
+            args += ["--key", key]
+        if state:
+            args += ["--state-file", str(state)]
+        return self.preseed(env, *args)
+
+    def test_the_key_names_the_index_freebuff_release_and_runner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env, packages, _, _ = self.fixture(directory)
+            key = self.key(env, Path(directory) / "scratch")
+            index_sha = self.sha(packages.encode("utf-8"))
+        self.assertIn(index_sha, key)
+        for needle in (self.VERSION, self.NATIVE_VERSION, "TestOS", "TestArch"):
+            self.assertIn(needle, key)
+        self.assertTrue(key.endswith("-v1"))
+        self.assertNotIn("/", key)
+
+    def test_a_miss_materializes_and_a_hit_reuses_the_cache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env, packages, deb, tools = self.fixture(root)
+            scratch = root / "scratch"
+            payload = root / "payload"
+            state = root / "state"
+            key = self.key(env, scratch)
+
+            first = self.materialize(env, payload, scratch, key, state)
+            self.assertEqual(0, first.returncode, first.stderr)
+            self.assertIn("cache=miss", state.read_text(encoding="utf-8"))
+            self.assertEqual(
+                self.sha(packages.encode("utf-8")),
+                self.sha((payload / "Packages.x86_64").read_bytes()))
+            self.assertTrue((payload / ".complete").is_file())
+            self.assertTrue((payload / "debs" / self.DEB_NAME).is_file())
+            self.assertTrue((payload / "Packages.termux").is_file())
+            self.assertTrue((payload / "tools").is_dir())
+            for name, data in tools.items():
+                self.assertEqual(data, (payload / "tools" / name).read_bytes())
+            self.assertIn("tools_debs=2",
+                          (payload / ".complete").read_text(encoding="utf-8"))
+            self.assertTrue((payload / "freebuff-linux-x64.tar.gz").is_file())
+            self.assertTrue((payload / "freebuff-latest.json").is_file())
+            self.assertTrue((payload / "freebuff-native.deb").is_file())
+
+            second = self.materialize(env, payload, scratch, key, state)
+            self.assertEqual(0, second.returncode, second.stderr)
+            self.assertIn("cache=hit", state.read_text(encoding="utf-8"))
+            self.assertNotIn("materializing the x86_64", second.stderr)
+            self.assertEqual(deb, (payload / "debs" / self.DEB_NAME).read_bytes())
+
+    def test_a_partial_cache_is_discarded_and_refetched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env, _, deb, _ = self.fixture(root)
+            scratch = root / "scratch"
+            payload = root / "payload"
+            state = root / "state"
+            key = self.key(env, scratch)
+            self.assertEqual(0, self.materialize(env, payload, scratch, key).returncode)
+
+            (payload / ".complete").unlink()
+            (payload / "debs" / self.DEB_NAME).unlink()
+            done = self.materialize(env, payload, scratch, key, state)
+            self.assertEqual(0, done.returncode, done.stderr)
+            self.assertIn("discarding a partial or corrupt payload cache",
+                          done.stderr)
+            self.assertIn("cache=miss", state.read_text(encoding="utf-8"))
+            self.assertEqual(deb, (payload / "debs" / self.DEB_NAME).read_bytes())
+
+    def test_a_corrupt_deb_is_discarded_and_refetched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env, _, deb, _ = self.fixture(root)
+            scratch = root / "scratch"
+            payload = root / "payload"
+            state = root / "state"
+            key = self.key(env, scratch)
+            self.assertEqual(0, self.materialize(env, payload, scratch, key).returncode)
+
+            (payload / "debs" / self.DEB_NAME).write_bytes(b"corrupt\n")
+            done = self.materialize(env, payload, scratch, key, state)
+            self.assertEqual(0, done.returncode, done.stderr)
+            self.assertIn("glibc package checksum mismatch", done.stderr)
+            self.assertIn("discarding a partial or corrupt payload cache",
+                          done.stderr)
+            self.assertIn("cache=miss", state.read_text(encoding="utf-8"))
+            self.assertEqual(deb, (payload / "debs" / self.DEB_NAME).read_bytes())
+
+    def test_a_changed_index_produces_a_new_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env, _, _, _ = self.fixture(root)
+            first = self.key(env, root / "scratch-one")
+            index = root / "http" / "glibc" / "dists" / "glibc" / "stable" \
+                / "binary-x86_64" / "Packages.gz"
+            packages = gzip.decompress(index.read_bytes()).decode("utf-8")
+            packages += ("\nPackage: extra\nVersion: 1\n"
+                         "Filename: pool/extra.deb\nSHA256: " + "0" * 64 + "\n")
+            index.write_bytes(gzip.compress(packages.encode("utf-8")))
+            second = self.key(env, root / "scratch-two")
+        self.assertNotEqual(first, second)
+
+    def test_a_corrupt_ripgrep_deb_is_discarded_and_refetched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env, _, _, tools = self.fixture(root)
+            scratch = root / "scratch"
+            payload = root / "payload"
+            state = root / "state"
+            key = self.key(env, scratch)
+            self.assertEqual(0, self.materialize(env, payload, scratch, key).returncode)
+
+            name = "ripgrep_16.0.0_x86_64.deb"
+            (payload / "tools" / name).write_bytes(b"corrupt\n")
+            done = self.materialize(env, payload, scratch, key, state)
+            self.assertEqual(0, done.returncode, done.stderr)
+            self.assertIn("ripgrep package checksum mismatch", done.stderr)
+            self.assertIn("discarding a partial or corrupt payload cache",
+                          done.stderr)
+            self.assertIn("cache=miss", state.read_text(encoding="utf-8"))
+            self.assertEqual(tools[name], (payload / "tools" / name).read_bytes())
+
+    def test_a_changed_tools_index_produces_a_new_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env, _, _, _ = self.fixture(root)
+            first = self.key(env, root / "scratch-one")
+            index = root / "http" / "termux" / "dists" / "stable" / "main" \
+                / "binary-x86_64" / "Packages.gz"
+            packages = gzip.decompress(index.read_bytes()).decode("utf-8")
+            packages += ("\nPackage: extra\nVersion: 1\n"
+                         "Filename: pool/extra.deb\nSHA256: " + "0" * 64 + "\n")
+            index.write_bytes(gzip.compress(packages.encode("utf-8")))
+            second = self.key(env, root / "scratch-two")
+        self.assertNotEqual(first, second)
 
 
 class AndroidE2ESkipTests(unittest.TestCase):

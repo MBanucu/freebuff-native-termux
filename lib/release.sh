@@ -5,6 +5,12 @@
 # --download resolves the current version through the npm metadata (which also
 # publishes the archive's sha256), fetches the matching GitHub release, and
 # installs freebuff plus tree-sitter.wasm.  The archive has no ripgrep.
+#
+# A pre-seeded install can avoid the npm request: FREEBUFF_RELEASE_METADATA_FILE
+# points at a metadata file with the same shape, and FREEBUFF_RELEASE_CACHE_ONLY=1
+# also refuses to download the archive when it is missing or does not match.
+# The default path is unchanged: no variable set means fetch the current
+# metadata from npm and verify the archive checksum.
 
 FREEBUFF_METADATA_URL=${FREEBUFF_METADATA_URL:-https://registry.npmjs.org/freebuff/latest}
 FREEBUFF_RELEASE_BASE=${FREEBUFF_RELEASE_BASE:-https://github.com/CodebuffAI/codebuff-community/releases/download}
@@ -30,18 +36,33 @@ read_json_string() { # key file
     printf '%s\n' "${m%\"}"
 }
 
-# Fill the RELEASE_* globals for this CPU.  The metadata is small, so it is
-# fetched on every download attempt; the archive itself is what gets cached.
+release_cache_only() {
+    [[ ${FREEBUFF_RELEASE_CACHE_ONLY:-0} == 1 ]]
+}
+
+# Fill the RELEASE_* globals for this CPU.  The metadata is small, so the
+# default path fetches it on every download attempt; the archive itself is what
+# gets cached.  FREEBUFF_RELEASE_METADATA_FILE selects a pre-resolved file
+# instead, which is how CI uses the host's npm lookup without touching the
+# network inside Termux.
 resolve_release() { # pkgarch
     local target meta
     target=$(release_target "$1") || die "no release archive for $1"
-    meta=$CACHE/freebuff-latest.json
+    meta=${FREEBUFF_RELEASE_METADATA_FILE:-$CACHE/freebuff-latest.json}
 
-    act "resolving the current freebuff release"
-    download_file "$FREEBUFF_METADATA_URL" "$meta" || die "cannot read $FREEBUFF_METADATA_URL
+    if [[ -n ${FREEBUFF_RELEASE_METADATA_FILE:-} ]]; then
+        [[ -s $meta ]] || die "FREEBUFF_RELEASE_METADATA_FILE=$meta is missing or empty"
+        act "using the pre-seeded freebuff release metadata"
+    elif release_cache_only; then
+        [[ -s $meta ]] || die "FREEBUFF_RELEASE_CACHE_ONLY=1 but $meta is missing or empty"
+        act "using the cached freebuff release metadata (network disabled)"
+    else
+        act "resolving the current freebuff release"
+        download_file "$FREEBUFF_METADATA_URL" "$meta" || die "cannot read $FREEBUFF_METADATA_URL
     (no network? --from DIR installs from a local copy instead)"
+    fi
     RELEASE_TARGET=$target
-    RELEASE_VERSION=$(read_json_string version "$meta") || die "no version in $FREEBUFF_METADATA_URL"
+    RELEASE_VERSION=$(read_json_string version "$meta") || die "no version in the release metadata ($meta)"
     RELEASE_SUM=$(read_json_string "$target" "$meta") ||
         die "the release metadata has no checksum for $target"
     RELEASE_URL=$FREEBUFF_RELEASE_BASE/freebuff-v$RELEASE_VERSION/freebuff-$target.tar.gz
@@ -57,12 +78,16 @@ release_archive_matches() { # file sha256
 download_release_archive() { # url sha256 destination
     local url=$1 sum=$2 dest=$3 got
     if release_archive_matches "$dest" "$sum"; then
-        ok "freebuff $RELEASE_VERSION archive already downloaded"
+        ok "freebuff $RELEASE_VERSION archive already downloaded and matches the checksum (sha256 $sum)"
         return 0
     fi
     if [[ -e $dest ]]; then
         warn "discarding a cached archive that does not match the checksum"
         rm -f "$dest"
+    fi
+    if release_cache_only; then
+        die "FREEBUFF_RELEASE_CACHE_ONLY=1 but the freebuff $RELEASE_VERSION archive is missing or does not match $sum
+    expected $dest"
     fi
     act "downloading freebuff $RELEASE_VERSION ($RELEASE_TARGET)"
     download_file "$url" "$dest" || die "download failed: $url"

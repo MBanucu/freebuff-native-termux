@@ -53,6 +53,11 @@ if ! build "$WORK/ld.so" "$HERE/test/shim/fake-loader.c" -O2; then
     cat "$WORK/build.log"
     exit 0
 fi
+if ! build "$WORK/sigsys-probe" "$HERE/test/shim/sigsys-probe.c" -O2; then
+    printf 'SKIP: the seccomp probe does not build with %s\n' "$CC"
+    cat "$WORK/build.log"
+    exit 0
+fi
 
 LIBDIR=$WORK/lib
 mkdir -p "$LIBDIR"
@@ -134,6 +139,40 @@ expect_contains "$(cat "$tracelog" 2>/dev/null || true)" "[exec] $LOADER" \
     'the trace lists every exec path'
 expect_contains "$(cat "$tracelog" 2>/dev/null || true)" 'rewrote broker' \
     'the trace run still logs the broker decision'
+
+begin 'seccomp SIGSYS traps are returned as ENOSYS'
+out=$(LD_PRELOAD="$SHIM" "$WORK/sigsys-probe" 2>&1)
+status=$?
+if [[ $status == 77 ]]; then
+    printf 'SKIP: %s\n' "$out"
+else
+    expect_status 0 "$status" 'the probe survives the traps'
+    expect_contains "$out" 'statx=-1 errno=38' 'statx falls back with ENOSYS'
+    expect_contains "$out" 'pidfd_open=-1 errno=38' 'pidfd_open falls back with ENOSYS'
+fi
+
+begin 'a SIGSYS handler installed by the program is kept seccomp-safe'
+out=$(LD_PRELOAD="$SHIM" "$WORK/sigsys-probe" --override 2>&1)
+status=$?
+if [[ $status == 77 ]]; then
+    printf 'SKIP: %s\n' "$out"
+else
+    expect_status 0 "$status" 'the override probe survives both traps'
+    expect_contains "$out" 'statx=-1 errno=38' 'the reinstalled handler still returns ENOSYS'
+    expect_contains "$out" 'pidfd_open=-1 errno=38' 'the second trap is not fatal'
+fi
+
+begin 'x86_64 legacy path calls are translated to *at syscalls'
+out=$(LD_PRELOAD="$SHIM" "$WORK/sigsys-probe" --legacy 2>&1)
+status=$?
+if [[ $status == 77 ]]; then
+    printf 'SKIP: %s\n' "$out"
+else
+    expect_status 0 "$status" 'the legacy probe survives the traps'
+    expect_contains "$out" 'access=0 errno=0' 'access is translated to faccessat'
+    expect_contains "$out" 'stat=0 errno=0' 'stat is translated to newfstatat'
+    expect_contains "$out" 'mkdir=0 errno=0' 'mkdir is translated to mkdirat'
+fi
 
 # ------------------------------------------------------------------- result --
 

@@ -86,12 +86,52 @@ metadata`**. Do not require `Termux smoke build`, which never runs on a PR.
 It boots a fresh API 35 `google_apis` `x86_64` AVD, installs the debuggable
 Termux universal APK, enables `allow-external-apps=true` through `run-as`,
 installs the app and androidTest APKs, and runs `test/android-e2e.py`.  The
-x86_64 `freebuff-native` install is opt-in while its installer is broken: a
-push and a default `workflow_dispatch` skip the 540 MB probe and record the
-native check as a follow-up instead of spending the 600 s budget.  Dispatch
-with `native_check=true` to reproduce the probe (the release `.deb`, with the
-APT installer as a fallback).  The run is recorded with screenstream: the MP4,
-`run.json`, the UI event/snapshot files and one frame per test are kept in
+x86_64 `freebuff-native` check is required on push: before the AVD starts, the
+host resolves the current freebuff version and `linux-x64` checksum from the npm
+metadata, downloads the published x86_64 glibc index and its 41-package closure
+(~81 MB), the Termux ripgrep/pcre2 packages (~2.4 MB), and the freebuff archive
+(~52 MB).  Every `.deb` is checked against its index SHA-256 and the archive
+against the npm checksum.  The payloads live in
+`~/.cache/freebuff-native-payload`; `actions/cache@v6` keys the entry by both
+index hashes, the freebuff version, the latest `freebuff-native` release and the
+runner OS/arch, so only a miss downloads them.  A default `workflow_dispatch`
+may skip the check; `native_check=true` requires it too.
+
+The cache is pushed into Termux's `$PREFIX/tmp/freebuff-native` and the install
+runs with `FREEBUFF_GLIBC_METHOD=dpkg` and `FREEBUFF_RELEASE_CACHE_ONLY=1`, so
+the device downloads neither the index, the closure debs, the ripgrep packages
+nor the freebuff archive.  The release archive has no ripgrep, so the host also
+caches Termux's `ripgrep` and `pcre2` debs and the device installs them with
+`dpkg` before `--download`; `pkg` never runs on this path.  The AVD starts with
+`-qemu -cpu max`, because the Bun standalone executable in freebuff 0.2.38 uses
+AVX2/BMI2 and the emulator's default CPU model exposes only AVX, which made
+`freebuff --version` die with SIGILL.  Android's app seccomp policy traps
+`statx` with `SECCOMP_RET_TRAP`; Bun 1.3.x calls it directly, so the app's
+`freebuff --version` died with SIGSYS (exit 159) while the same command under
+`adb shell` worked.  The job builds `shim/freebuff-spawn-shim.c` on the host,
+installs it before `--download` (the installer keeps a present shim), and the
+shim's `SIGSYS` handler returns `ENOSYS` for `SYS_SECCOMP` traps so Bun's
+fallback path runs.  The x86_64 policy also traps the legacy path calls glibc
+and Bun still issue (`access`, `mkdir`, `stat`, ...).  `access` is special: the
+glibc loader calls it before any `LD_PRELOAD` constructor runs, so the job
+rewrites the loader's pinned `__access` site to `faccessat` after checking the
+published SHA-256, and the shim rewrites the remaining trapped calls to their
+`*at` equivalents.  aarch64 uses those calls already and is untouched.  The
+app-like `freebuff --version` is part of the gate: the remote install reproduces
+the app's `PATH` and seccomp context, and a nonzero result fails the native step
+before the UI suite.  The step must end with
+`NATIVE INSTALL COMPLETE` *and* `freebuff-native --check` exit 0; only then does
+`native-check.txt` say
+`status=complete` and `reason=freebuff-native --check exited 0`, with the
+native-step seconds and payload cache state.  A required timeout, a missing
+marker or payload, an index hash mismatch or a failed `dpkg -i` fails the job
+with the failing stage/package and keeps `native-install.txt` for diagnosis.  A
+skip is accepted only when the workflow or `--skip-native-check` explicitly
+selected it; it is recorded as `status=skipped`, never as a pass.  The native
+step targets <=240 s cold and <=60 s warm with the cache.
+
+The run is recorded with screenstream: the MP4, `run.json`, the UI
+event/snapshot files and one frame per test are kept in
 `out/emulator/screenstream` and uploaded with the rest of the evidence.  The
 suite includes `SetupFlowTest`, which drives the Overview/Setup/Tools/Help
 pages, the consent screen, the About/version block and a real `--check`, and
@@ -103,21 +143,16 @@ suppressing screenstream's accessibility recorder; each mark names its clock
 process's clock stood in), and a failed mark carries the raw reply or exception.
 
 This is **x86_64 compatibility coverage, not the verified target.** A missing
-emulator, a missing Termux, a failed native install or a `test/android-e2e.py`
-exit 77 fails the job; a skip is never green. When the opt-in probe runs, the
-540 MB install has a bounded 600 s budget: if it exceeds that budget, the UI,
-consent and denied-permission tests still run, and `native-check.txt` records
-the native check as an explicit follow-up rather than a pass. A skipped probe
-is recorded the same way, with a reason that names this opt-in and #71. Logs,
+emulator, a missing Termux, a failed, timed-out or incomplete native install or
+a `test/android-e2e.py` exit 77 fails the job; a skip is never green.  Logs,
 instrumentation output, the recording and its per-test frames are uploaded on
-every run, and the job summary links the artifact.
+every run, and the job summary links the artifact and the native status.
 
 The release gate remains the self-hosted exact-device **aarch64** run on the
-Blackview XPLORE 2 (Dimensity 8300, DokeOS), and it remains the native gate
-while the x86_64 probe is opt-in. An SDK emulator cannot reproduce arm64, the
-vendor runtime or OEM power behaviour, so this job extends coverage; it does
-not replace that device. #74 restores the required x86_64 check on push after
-the fixed installer release.
+Blackview XPLORE 2 (Dimensity 8300, DokeOS), and it remains the native gate.  An
+SDK emulator cannot reproduce arm64, the vendor runtime or OEM power behaviour,
+so this job extends coverage; it does not replace that device.  The temporary
+x86_64 opt-in guard (#79) is closed: the check is required on push again.
 
 ### Termux smoke gate
 
@@ -139,8 +174,13 @@ The runner execs under proot because its .NET host cannot enumerate `/data/data`
 
 ```bash
 bash ci/emulator-e2e.sh --preflight   # fail-closed check for an attached emulator
+bash ci/native-preseed.sh materialize # optional: pre-seed the ~135 MB payloads
 bash ci/emulator-e2e.sh               # full run against an already-booted AVD
 ```
+
+A full run materializes the payload cache on the host when it is missing; the
+workflow restores the same directory from `actions/cache@v6` before booting the
+AVD.
 
 ## Why it does not just run
 
@@ -169,6 +209,12 @@ archive against its published sha256, and installs `freebuff` and
 is installed if neither `~/.config/manicode/rg` nor `$PREFIX/bin/rg` exists).
 `--from` remains the offline path; a plain install and `--from` also import
 credentials, while `--download` deliberately leaves an old proot rootfs alone.
+
+A pre-seeded CI install can set `FREEBUFF_RELEASE_METADATA_FILE` to a metadata
+file with the npm shape and `FREEBUFF_RELEASE_CACHE_ONLY=1`; the installer then
+reads the host-resolved version/checksum and the cached archive without touching
+npm.  The default `--download` behavior is unchanged: without those variables it
+resolves the current release and verifies its checksum.
 
 Re-running is the way to repair an install: each step detects what is already in
 place, so a second run reports `0 change(s) applied`. A cached release archive is
@@ -260,7 +306,9 @@ maintainer scripts parse.
 
 The shim suite compiles `shim/freebuff-spawn-shim.c` plus a launcher and a fake
 loader, preloads the shim, and checks the argv rewrite, the pass-through for
-ordinary execs, `posix_spawn`, and that children never inherit `LD_PRELOAD`.
+ordinary execs, `posix_spawn`, that children never inherit `LD_PRELOAD`, and
+that a `SECCOMP_RET_TRAP` filter on `statx`/`pidfd_open` is turned into
+`ENOSYS` instead of killing the process.
 
 ## The loader bug, and the shim that fixes it
 
@@ -281,6 +329,27 @@ rewrites exactly that one exec into
 and strips `LD_PRELOAD` from every child, so bionic `sh`, `git` and `rg` still
 run. The wrapper also exports `CODEBUFF_RG_PATH`, which covers code search.
 
+On Android the same shim also bridges the app's seccomp policy. Bun 1.3.x calls
+`statx` (and a few newer syscalls) directly; Android answers those with
+`SECCOMP_RET_TRAP`, which is fatal when the call site blocks `SIGSYS`, so Bun's
+`ENOSYS` fallbacks never run and `freebuff --version` exited 159 from the app
+while succeeding under `adb shell`. The shim installs a handler that writes
+`-ENOSYS` to the syscall return register only for `SYS_SECCOMP`; any other
+`SIGSYS` stays fatal. A host test proves the trap conversion with a
+`SECCOMP_RET_TRAP` filter, and `freebuff 0.2.38 --version` runs through the
+loader under the same filter.
+
+The x86_64 app policy is stricter than aarch64: it also traps the legacy
+`access`, `mkdir`, `stat`, `unlink`, `rename` and related path syscalls. The
+shim rewrites those to `faccessat`, `mkdirat`, `newfstatat`, `unlinkat`,
+`renameat`, and so on in the signal frame, so the kernel re-executes the call.
+One call cannot be fixed from the shim: Termux's glibc loader checks
+`/etc/ld.so.preload` with `access(2)` before it maps any `LD_PRELOAD` object.
+The e2e therefore patches that one 24-byte `__access` site in the pinned glibc
+2.44 loader to `faccessat` (offset `0x274d0`) after verifying both the published
+and patched SHA-256; a different loader fails closed. `freebuff` itself,
+aarch64, and the release gate are unchanged.
+
 - Shell, git and code search work natively now. Verified by driving the broker
   entry by hand (protocol file `{"ok":true,"exitCode":0}`) and by
   `test/shim-test.sh`.
@@ -297,9 +366,9 @@ run. The wrapper also exports `CODEBUFF_RG_PATH`, which covers code search.
   ~3.1 s through `proot-distro login debian` (≈4.8×). Launch is still dominated
   by mapping the 136 MB binary. See section 6 of [docs/investigation.md](docs/investigation.md).
 - `aarch64` is the verified target. The `x86_64` path is implemented and tested in
-  CI, and the post-merge emulator job exercises the setup app and its native
-  check when the 540 MB install fits the job budget; it is compatibility
-  coverage, not the release gate.
+  CI; the post-merge emulator job requires a complete native check from a
+  host-pre-seeded cache, and fails the job on a timeout or missing marker. It is
+  compatibility coverage, not the release gate.
 
 ## License
 

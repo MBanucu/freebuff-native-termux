@@ -74,6 +74,13 @@ public final class TerminalPaneTest {
         assertNotNull("the result terminal is on screen",
                 device.wait(Until.findObject(
                         By.clazz(TerminalView.class.getName())), LONG));
+        // The check writes its rows as virtual accessibility nodes after the
+        // terminal view appears.  Wait for the contract row before the tests
+        // read rowCount(), which otherwise races the node update: run
+        // 46916876786 saw the finished screen but a zero-child host.
+        assertTrue("the check result reaches the terminal",
+                device.wait(Until.hasObject(
+                        By.textContains("SETUP_INSTALLED=")), LONG));
         activity = TerminalPane.activity();
         assertNotNull("the resumed activity owns the pane", activity);
         screenstream.markTest();

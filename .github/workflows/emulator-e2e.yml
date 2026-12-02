@@ -6,11 +6,13 @@ name: emulator-e2e
 # bootstrap, while the verified target is aarch64 on the self-hosted Blackview
 # XPLORE 2. The exact-device aarch64 run remains the release gate.
 #
-# The job fails on a missing emulator, a missing Termux, a refused package or
-# exit 77 from test/android-e2e.py; a skip is never green. The instrumentation
-# run is recorded with screenstream: the MP4, run.json, the UI files and one
-# frame per test are uploaded with the rest of the evidence. See "Emulator
-# coverage" in README.md.
+# The job fails on a missing emulator, a missing Termux, a required native
+# timeout or missing marker, a refused package or exit 77 from
+# test/android-e2e.py; a skip is only accepted when the workflow dispatcher
+# explicitly selected it, and it is never green. The instrumentation run is
+# recorded with screenstream: the MP4, run.json, the UI files and one frame per
+# test are uploaded with the rest of the evidence. See "Emulator coverage" in
+# README.md.
 
 on:
   push:
@@ -18,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       native_check:
-        description: 'Run the x86_64 freebuff-native probe (blocked until the installer fix; about 540 MB)'
+        description: 'Run the x86_64 freebuff-native check (required on push; a default dispatch skips it)'
         type: boolean
         default: false
 
@@ -35,15 +37,14 @@ jobs:
     runs-on: ubuntu-24.04
     # 30 minutes was not enough when the Ubuntu mirror delivered the ffmpeg
     # packages slowly: that step took 18-23 minutes in runs 46755245796 and
-    # 46761040900, leaving no room for boot, the 600s native budget and the UI
+    # 46761040900, leaving no room for boot, the 300s native budget and the UI
     # suite. The cap is the backstop; the script's own timeouts stay tighter.
     timeout-minutes: 60
     env:
       EMULATOR_OUT: ${{ github.workspace }}/out/emulator
-      # Push and a default dispatch skip the x86_64 probe: it cannot pass until
-      # the installer fix in #71 lands. workflow_dispatch with native_check=true
-      # still runs it. #74 restores the required check after the fixed release.
-      NATIVE_CHECK: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.native_check == 'true' && 'required' || 'skip' }}
+      # Push always requires the complete x86_64 check. A default
+      # workflow_dispatch may stay opt-in; native_check=true is required too.
+      NATIVE_CHECK: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.native_check != 'true') && 'skip' || 'required' }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
@@ -64,9 +65,8 @@ jobs:
           echo "ANDROID_HOME=$sdk" >>"$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >>"$GITHUB_ENV"
 
-      # The 117 MB universal APK is pinned by sha256; the package is a 21 KB
-      # release asset fetched fresh (the API digest is checked).  Do not cache
-      # the AVD or the 540 MB installer download: disk is the tight resource.
+      # The 117 MB universal APK is pinned by sha256. The native payload cache
+      # below is the only large entry; the AVD itself is never cached.
       - name: Cache the Termux debug APK
         uses: actions/cache@v6
         with:
@@ -138,6 +138,48 @@ jobs:
           echo "$sha  $apk" | sha256sum -c -
           echo "SCREENSTREAM_APK=$apk" >>"$GITHUB_ENV"
 
+      # The native install must not depend on the emulator's slirp network. The
+      # host resolves the current npm metadata, the published x86_64 glibc
+      # index, its 41-package closure, the Termux ripgrep/pcre2 packages and
+      # the latest freebuff-native release, then materializes ~135 MB of
+      # payloads only on a cache miss. The key names every input: both index
+      # SHA-256s, freebuff version, release version, runner OS/arch and the
+      # recipe revision.
+      - name: Resolve the native payload cache key
+        id: native-payload
+        run: |
+          scratch="$RUNNER_TEMP/freebuff-native-preseed"
+          key=$(bash ci/native-preseed.sh key --scratch "$scratch")
+          echo "key=$key" >>"$GITHUB_OUTPUT"
+          echo "scratch=$scratch" >>"$GITHUB_OUTPUT"
+          echo "native payload cache key: $key"
+
+      - name: Restore the native payload cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/freebuff-native-payload
+          key: ${{ steps.native-payload.outputs.key }}
+
+      - name: Materialize the native payloads
+        run: |
+          payload="$HOME/.cache/freebuff-native-payload"
+          state="$RUNNER_TEMP/native-payload-state.txt"
+          bash ci/native-preseed.sh materialize \
+            --dir "$payload" \
+            --scratch "${{ steps.native-payload.outputs.scratch }}" \
+            --key "${{ steps.native-payload.outputs.key }}" \
+            --state-file "$state"
+          . "$state"
+          echo "FREEBUFF_PRESEED_DIR=$payload" >>"$GITHUB_ENV"
+          echo "NATIVE_PAYLOAD_CACHE=$cache" >>"$GITHUB_ENV"
+          {
+            echo "### native payload cache"
+            echo ""
+            echo '```'
+            cat "$state"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+
       # The KVM rule the emulator action needs on GitHub's Linux runners.
       - name: Enable KVM
         run: |
@@ -158,9 +200,19 @@ jobs:
           avd-name: freebuff-native-api35
           emulator-boot-timeout: 600
           disable-animations: true
+          # Keep `-accel off` from being appended after `-qemu`: every argument
+          # after `-qemu` belongs to QEMU, not to the Android emulator.
+          disable-linux-hw-accel: false
+          # Bun 1.3.x (the freebuff standalone executable) uses AVX2/BMI2
+          # instructions.  The emulator's default CPU model exposes AVX but not
+          # AVX2, so `freebuff --version` dies with SIGILL during the native
+          # install.  `max` is the documented fix and lets QEMU expose the
+          # accelerator's full feature set; it is the last option because
+          # `-qemu` swallows everything that follows.
           emulator-options: >-
             -no-window -no-snapshot -gpu swiftshader_indirect -noaudio
             -no-boot-anim -camera-back none -camera-front none
+            -qemu -cpu max
           # One line, because the action splits `script` on newlines and runs
           # each line as its own /bin/sh -c. The skip decision is read from
           # NATIVE_CHECK inside the script, so no shell state has to survive.
@@ -169,8 +221,9 @@ jobs:
       # The recording, its run.json, the UI files and the per-test frames are the
       # primary evidence; instrumentation output and logs travel with them. The
       # artifact is uploaded Always, not only on failure: native-check.txt is the
-      # record of whether the x86_64 install passed or is a follow-up, and
-      # native-install.txt is the only place a timeout shows where it stopped.
+      # record of whether the x86_64 install passed, failed or was explicitly
+      # skipped, and native-install.txt is the only place a timeout shows where
+      # it stopped.
       - name: Upload the emulator evidence
         if: always()
         uses: actions/upload-artifact@v7
@@ -190,5 +243,13 @@ jobs:
           echo "The MP4, \`run.json\`, UI files and per-test frames are in the" \
             "\`emulator-e2e-${GITHUB_RUN_ID}\` artifact." >>"$GITHUB_STEP_SUMMARY"
           echo "" >>"$GITHUB_STEP_SUMMARY"
+          if [ -s out/emulator/native-check.txt ]; then
+            echo "### native check" >>"$GITHUB_STEP_SUMMARY"
+            echo "" >>"$GITHUB_STEP_SUMMARY"
+            echo '```' >>"$GITHUB_STEP_SUMMARY"
+            cat out/emulator/native-check.txt >>"$GITHUB_STEP_SUMMARY"
+            echo '```' >>"$GITHUB_STEP_SUMMARY"
+            echo "" >>"$GITHUB_STEP_SUMMARY"
+          fi
           echo "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
             >>"$GITHUB_STEP_SUMMARY"

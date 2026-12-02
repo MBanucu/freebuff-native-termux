@@ -11,12 +11,14 @@
 #
 # This is x86_64 compatibility coverage, not the verified target: the release
 # gate remains the self-hosted aarch64 device run.  A missing emulator, a
-# missing Termux, a failed native install or test/android-e2e.py exit 77 fails
-# the run.  The 540 MB native install has a bounded budget; if it exceeds that
-# budget the UI/consent, result-terminal and denied classes still run and the
-# native check is recorded as an explicit follow-up in native-check.txt, never
-# as a pass.  The result-terminal class exercises the shared result screen,
-# copy-all and the accessibility rows on every run.
+# missing Termux, a failed native install, a missing NATIVE INSTALL COMPLETE
+# marker or test/android-e2e.py exit 77 fails the run.  The native check is
+# required unless NATIVE_CHECK=skip or --skip-native-check explicitly selects a
+# skip; a required timeout is a failure, never a follow-up.  The payloads are
+# pre-seeded on the host (ci/native-preseed.sh) and pushed into Termux's
+# $CACHE, so the device runs no download for the index, the closure or the
+# freebuff archive.  The result-terminal class exercises the shared result
+# screen, copy-all and the accessibility rows on every run.
 #
 # Artifacts are written under $EMULATOR_OUT (default: out/emulator) and
 # uploaded by the workflow on every run: logs, instrumentation output, the
@@ -48,14 +50,11 @@ TERMUX_HOME="/data/data/com.termux/files/home"
 
 API_LEVEL="35"
 DEVICE_ABI="x86_64"
-# The deb's postinst downloads freebuff (~51 MB compressed, 137 MB unpacked)
-# through the emulator's slirp network. 720 s was not enough on run
-# 46295210601, and 1800 s outlived the job's 30-minute limit on run
-# 46296957999 without producing a line of output. Until the install itself is
-# understood, this budget has to leave room for the build, boot and UI suite in
-# the same job: a timeout is then recorded as a follow-up instead of killing
-# the job. The device-side log below says where it stopped.
-NATIVE_TIMEOUT_DEFAULT=600
+# The payloads are pushed locally and installed with the dpkg closure, so the
+# native step should stay well under the 240 s cold target.  The budget is a
+# hard bound, not a follow-up: a required native install that exceeds it fails
+# the job with the stage log.
+NATIVE_TIMEOUT_DEFAULT=300
 
 APK_DEFAULT="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
 TEST_APK_DEFAULT="$ROOT/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
@@ -73,15 +72,26 @@ SERIAL=""
 API=""
 ABI=""
 TERMUX_COMPONENT=""
-DEB=""
 NATIVE_READY=0
 NATIVE_REASON=""
+NATIVE_SECONDS=""
+NATIVE_STAGE=""
 # The workflow cannot pass an argument through android-emulator-runner's
-# newline-split `script`, so it sets NATIVE_CHECK=skip instead.
-if [ "${NATIVE_CHECK:-}" = "skip" ]; then
-    NATIVE=0
-    NATIVE_REASON="NATIVE_CHECK=skip: the x86_64 native install is opt-in until the installer fix (#71) lands; run workflow_dispatch with native_check=true to probe it; #74 re-enables it; the aarch64 device run is the native gate"
-fi
+# newline-split `script`, so it sets NATIVE_CHECK=skip instead.  Anything other
+# than a deliberate skip is required: a typo must not silently drop the check.
+PRESEED_DIR="${FREEBUFF_PRESEED_DIR:-$CACHE/native-payload}"
+case ${NATIVE_CHECK:-required} in
+    required) ;;
+    skip)
+        NATIVE=0
+        NATIVE_REASON="NATIVE_CHECK=skip: the x86_64 native check was explicitly skipped by the workflow; the aarch64 device run remains the native gate"
+        ;;
+    *)
+        printf 'emulator e2e: unsupported NATIVE_CHECK=%s (use required or skip)\n' \
+            "$NATIVE_CHECK" >&2
+        exit 1
+        ;;
+esac
 
 usage() {
     cat <<'EOF'
@@ -92,24 +102,34 @@ Usage: bash ci/emulator-e2e.sh [options]
   --out DIR               artifact directory (default: out/emulator)
   --apk PATH              app APK (default: the Gradle build output)
   --test-apk PATH         androidTest APK (default: the Gradle build output)
-  --skip-native-check     do not install freebuff-native; run UI/consent,
-                          result-terminal and denied tests and record the native check
-                          as a follow-up
+  --skip-native-check     explicitly do not install freebuff-native; run the
+                          UI/consent, result-terminal and denied tests and
+                          record the native check as a skip
   --no-build              use the APKs already on disk
   --no-provision          do not install Termux, the package or the app
-  --native-timeout SEC    budget for the native install (default: 720)
+  --native-timeout SEC    budget for the native install (default: 300)
   -h, --help              print this help
 
-Exit status: 0 only when the emulator gate and the selected instrumentation
-tests pass.  A skip (including test/android-e2e.py exit 77) is a failure.
+Exit status: 0 only when the emulator gate, the required native check and the
+selected instrumentation tests pass.  A skip (including test/android-e2e.py
+exit 77) is a failure unless --skip-native-check or NATIVE_CHECK=skip selected
+the native skip explicitly.
 
-Environment: SCREENSTREAM_APK points at the screenstream 0.5.1 APK; the run is
-recorded into <out>/screenstream.  Without it the default out/screenstream-0.5.1.apk
-is used, and test/android-e2e.py fails rather than falling back to stills.
+Environment: FREEBUFF_PRESEED_DIR points at the host cache materialized by
+ci/native-preseed.sh (default: <cache>/native-payload); it is materialized on
+the host if missing.  SCREENSTREAM_APK points at the screenstream 0.6.2 APK;
+the run is recorded into <out>/screenstream.  Without it the default
+out/screenstream-0.6.2.apk is used, and test/android-e2e.py fails rather than
+falling back to stills.
 EOF
 }
 
 die() {
+    local reason=${*//$'\n'/ }
+    if [ -n "${NATIVE_STAGE:-}" ] && [ -n "${OUT:-}" ] && [ -d "$OUT" ] \
+            && [ ! -s "$OUT/native-check.txt" ]; then
+        printf 'status=failed\nreason=%s\n' "$reason" > "$OUT/native-check.txt"
+    fi
     printf 'emulator e2e: %s\n' "$*" >&2
     exit 1
 }
@@ -314,6 +334,111 @@ push_termux_file() { # local remote [attempts]
     die "Termux:$remote sha256 is '${actual:-missing}', expected $expected"
 }
 
+# Push the pre-seeded payload tree into Termux's $CACHE.  `adb push` stages the
+# bytes under /data/local/tmp, then `run-as` copies them with the app's uid; no
+# shell metacharacters are involved (the bug that broke push_termux_file).  A
+# SHA-256 manifest covers every pushed file, including the 41 closure debs, and
+# is checked inside Termux in one command.
+push_termux_cache() { # local payload directory
+    local local_dir=$1 remote=$TERMUX_PREFIX/tmp/freebuff-native
+    local staging=/data/local/tmp/emulator-e2e-preseed
+    local manifest=$OUT/native-payload.sha256
+    local remote_manifest=$TERMUX_HOME/native-payload.sha256
+    local file deb
+
+    for file in Packages.x86_64 Packages.termux freebuff-latest.json \
+            freebuff-linux-x64.tar.gz freebuff-native.deb; do
+        [ -s "$local_dir/$file" ] \
+            || die "missing native payload $local_dir/$file; run ci/native-preseed.sh materialize"
+    done
+    [ -d "$local_dir/debs" ] \
+        || die "missing native payload directory $local_dir/debs; run ci/native-preseed.sh materialize"
+    [ -d "$local_dir/tools" ] \
+        || die "missing native payload directory $local_dir/tools; run ci/native-preseed.sh materialize"
+    local debs=0 tools=0
+    for deb in "$local_dir"/debs/*.deb; do
+        [ -s "$deb" ] || die "missing closure deb $deb; run ci/native-preseed.sh materialize"
+        debs=$((debs + 1))
+    done
+    for deb in "$local_dir"/tools/*.deb; do
+        [ -s "$deb" ] || die "missing tools deb $deb; run ci/native-preseed.sh materialize"
+        tools=$((tools + 1))
+    done
+    [ "$debs" -gt 0 ] \
+        || die "the native payload cache has no closure debs; run ci/native-preseed.sh materialize"
+    [ "$tools" -gt 0 ] \
+        || die "the native payload cache has no ripgrep debs; run ci/native-preseed.sh materialize"
+
+    adb -s "$SERIAL" shell rm -rf "$staging" >/dev/null 2>&1 || true
+    adb -s "$SERIAL" shell mkdir -p "$staging" \
+        || die "could not create the payload staging directory $staging"
+    log "pushing the pre-seeded native payloads to $remote"
+    for file in Packages.x86_64 Packages.termux freebuff-latest.json \
+            freebuff-linux-x64.tar.gz freebuff-native.deb; do
+        adb -s "$SERIAL" push "$local_dir/$file" "$staging/$file" \
+            >/dev/null 2>&1 || die "could not push $file to $staging"
+    done
+    adb -s "$SERIAL" push "$local_dir/debs" "$staging/debs" \
+        >/dev/null 2>&1 || die "could not push the closure debs to $staging"
+    adb -s "$SERIAL" push "$local_dir/tools" "$staging/tools" \
+        >/dev/null 2>&1 || die "could not push the ripgrep debs to $staging"
+    adb -s "$SERIAL" shell chmod -R a+rX "$staging" \
+        || die "could not make the payload staging directory readable"
+
+    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" mkdir -p "$remote" \
+        || die "could not create Termux:$remote"
+    # Replace the closure as a set: a stale deb next to a new index must not be
+    # silently reused.  The index, metadata, archive and .deb are overwritten.
+    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" rm -rf "$remote/debs" \
+        || die "could not clear Termux:$remote/debs"
+    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" cp -R \
+        "$staging/debs" "$remote/debs" \
+        || die "could not copy the closure debs to Termux:$remote/debs"
+    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" rm -rf "$remote/tools" \
+        || die "could not clear Termux:$remote/tools"
+    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" cp -R \
+        "$staging/tools" "$remote/tools" \
+        || die "could not copy the ripgrep debs to Termux:$remote/tools"
+    for file in Packages.x86_64 Packages.termux freebuff-latest.json \
+            freebuff-linux-x64.tar.gz freebuff-native.deb; do
+        adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" cp \
+            "$staging/$file" "$remote/$file" \
+            || die "could not copy $file to Termux:$remote/$file"
+    done
+
+    {
+        for file in Packages.x86_64 Packages.termux freebuff-latest.json \
+                freebuff-linux-x64.tar.gz freebuff-native.deb; do
+            printf '%s  %s/%s\n' "$(sha256_file "$local_dir/$file")" "$remote" "$file"
+        done
+        for deb in "$local_dir"/debs/*.deb; do
+            printf '%s  %s/debs/%s\n' "$(sha256_file "$deb")" "$remote" "${deb##*/}"
+        done
+        for deb in "$local_dir"/tools/*.deb; do
+            printf '%s  %s/tools/%s\n' "$(sha256_file "$deb")" "$remote" "${deb##*/}"
+        done
+    } >"$manifest"
+    adb -s "$SERIAL" push "$manifest" "$staging/native-payload.sha256" \
+        >/dev/null 2>&1 || die "could not push the payload checksum manifest"
+    adb -s "$SERIAL" shell chmod 644 "$staging/native-payload.sha256" \
+        || die "could not make the payload checksum manifest readable"
+    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" cp \
+        "$staging/native-payload.sha256" "$remote_manifest" \
+        || die "could not copy the payload checksum manifest into Termux"
+    if ! adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" \
+            /system/bin/env "LD_LIBRARY_PATH=$TERMUX_PREFIX/lib" \
+            "$TERMUX_PREFIX/bin/sha256sum" -c "$remote_manifest" \
+            > "$OUT/native-payload-hash.txt" 2>&1; then
+        cat "$OUT/native-payload-hash.txt" >&2
+        die "the pushed native payloads failed the SHA-256 check; see $OUT/native-payload-hash.txt"
+    fi
+    log "the pushed native payloads match their SHA-256 manifest"
+
+    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" rm -f "$remote_manifest" \
+        >/dev/null 2>&1 || true
+    adb -s "$SERIAL" shell rm -rf "$staging" >/dev/null 2>&1 || true
+}
+
 provision_termux() {
     fetch "$TERMUX_APK_URL" "$TERMUX_APK" "$TERMUX_APK_SHA256" \
         || die "could not fetch the debuggable Termux APK"
@@ -356,79 +481,113 @@ provision_termux() {
         || die "could not restart Termux after writing termux.properties"
 }
 
-download_native_deb() {
-    local api="https://api.github.com/repos/MBanucu/freebuff-native-termux/releases/latest"
-    local json="$OUT/release.json" line
-    local -a headers=(-H 'Accept: application/vnd.github+json')
-    if [ -n "${GITHUB_TOKEN:-}" ]; then
-        headers+=(-H "Authorization: Bearer $GITHUB_TOKEN")
+# Require the complete marker and a zero install exit.  The marker is written
+# by the install script only after `freebuff-native --check` exits 0, so a
+# nonzero exit, a timeout, a BLOCKED line or a missing marker is fatal; there is
+# no follow-up path for a required check.
+require_native_complete() { # install exit status, stage log
+    local status=$1 logfile=$2 blocker
+    [ -s "$logfile" ] || die "the native stage log $logfile is missing"
+    blocker=$(sed -n 's/^NATIVE INSTALL BLOCKED: //p' "$logfile" | tail -n 1)
+    if [ -n "$blocker" ]; then
+        die "the native install reported: $blocker (stage log $logfile)"
     fi
-    if ! curl -fsSL "${headers[@]}" "$api" -o "$json"; then
-        log "the GitHub release API is unavailable; falling back to the documented APT installer"
-        return 1
-    fi
-    if ! line=$(python3 "$ROOT/ci/emulator_probe.py" release --json "$json" \
-            --arch "$DEVICE_ABI"); then
-        log "the latest release has no usable $DEVICE_ABI .deb; falling back to the documented APT installer"
-        return 1
-    fi
-    local name url sha256
-    IFS=$'\t' read -r name url sha256 <<<"$line"
-    DEB="$CACHE/$name"
-    if ! fetch "$url" "$DEB" "$sha256"; then
-        log "the $DEVICE_ABI .deb could not be downloaded; falling back to the documented APT installer"
-        DEB=""
-        return 1
-    fi
-    return 0
+    case $status in
+        0) ;;
+        124|137)
+            die "the native install exceeded its ${NATIVE_TIMEOUT}s budget (exit $status); see the stage log $logfile"
+            ;;
+        *)
+            die "the native install failed (exit $status); see the stage log $logfile"
+            ;;
+    esac
+    grep -q 'NATIVE INSTALL COMPLETE' "$logfile" \
+        || die "the native install exited 0 without the 'NATIVE INSTALL COMPLETE' marker; see the stage log $logfile"
+}
+
+build_e2e_shim() {
+    local cc=${CC:-cc} out=$OUT/freebuff-spawn-shim.so
+    command -v "$cc" >/dev/null 2>&1 \
+        || die "no C compiler ($cc); the app check needs the spawn/SIGSYS shim"
+    log "building the spawn/SIGSYS shim for the app check"
+    "$cc" -shared -fPIC -nostdlib -nostdinc -O2 -Wall -Wextra \
+        -o "$out.tmp" "$ROOT/shim/freebuff-spawn-shim.c" \
+        || die "could not build the spawn/SIGSYS shim"
+    mv -f "$out.tmp" "$out"
+    [ -s "$out" ] || die "the spawn/SIGSYS shim is empty"
+}
+
+configure_shim_log() {
+    # Termux's /etc/profile sources profile.d for `bash -lc`, which is how the
+    # app's check starts.  This only enables the shim's diagnostic log; the
+    # wrapper and the installer's wrapper check are untouched.
+    printf 'export FREEBUFF_SHIM_LOG="$HOME/shim.log"\n' \
+        > "$OUT/freebuff-shim-log.sh"
+    push_termux_file "$OUT/freebuff-shim-log.sh" \
+        "$TERMUX_PREFIX/etc/profile.d/freebuff-shim-log.sh" \
+        || die "could not enable FREEBUFF_SHIM_LOG for the app check"
 }
 
 install_native() {
     need timeout "install coreutils"
+    need curl
 
-    local deb_path=""
-    if download_native_deb; then
-        deb_path=$DEB
+    NATIVE_STAGE=1
+    local started=$SECONDS
+    local deb_path="$PRESEED_DIR/freebuff-native.deb"
+
+    if [ ! -s "$PRESEED_DIR/.complete" ]; then
+        log "the native payload cache is missing; materializing it on the host"
+        bash "$ROOT/ci/native-preseed.sh" materialize --dir "$PRESEED_DIR" \
+            || die "could not materialize the native payload cache at $PRESEED_DIR"
     fi
+    [ -s "$PRESEED_DIR/.complete" ] \
+        || die "the native payload cache at $PRESEED_DIR is missing; run ci/native-preseed.sh materialize"
+    [ -s "$deb_path" ] \
+        || die "missing $deb_path; run ci/native-preseed.sh materialize"
 
+    build_e2e_shim
+    push_termux_cache "$PRESEED_DIR"
     push_termux_file "$ROOT/ci/termux-native-install.sh" \
         "$TERMUX_HOME/ci-termux-native-install.sh"
+    push_termux_file "$deb_path" "$TERMUX_HOME/freebuff-native.deb"
+    push_termux_file "$OUT/freebuff-spawn-shim.so" \
+        "$TERMUX_HOME/freebuff-spawn-shim.so"
 
-    local -a install_args=()
-    if [ -n "$deb_path" ]; then
-        push_termux_file "$deb_path" "$TERMUX_HOME/freebuff-native.deb"
-        install_args=("$TERMUX_HOME/freebuff-native.deb")
-    fi
-
-    local -a remote=(adb -s "$SERIAL" exec-in run-as "$TERMUX_PACKAGE"
+    local remote_cache=$TERMUX_PREFIX/tmp/freebuff-native
+    local -a remote=(adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE"
         /system/bin/env
         "HOME=$TERMUX_HOME" "PREFIX=$TERMUX_PREFIX" "TMPDIR=$TERMUX_PREFIX/tmp"
         "PATH=$TERMUX_PREFIX/bin:/system/bin:/system/xbin"
         "LD_LIBRARY_PATH=$TERMUX_PREFIX/lib"
-        "$TERMUX_PREFIX/bin/bash" "$TERMUX_HOME/ci-termux-native-install.sh")
+        "FREEBUFF_GLIBC_METHOD=dpkg"
+        "FREEBUFF_RELEASE_METADATA_FILE=$remote_cache/freebuff-latest.json"
+        "FREEBUFF_RELEASE_CACHE_ONLY=1"
+        "FREEBUFF_SHIM_PREBUILT=$TERMUX_HOME/freebuff-spawn-shim.so"
+        "$TERMUX_PREFIX/bin/bash" "$TERMUX_HOME/ci-termux-native-install.sh"
+        "$TERMUX_HOME/freebuff-native.deb")
 
-    # The device writes the same output to this file. `adb exec-in` produced
-    # nothing before the host timeout killed it on run 46296957999, so the host
-    # pipe alone cannot say where a hung install stopped.
+    # The device writes the same output to this file. The host pipe alone cannot
+    # say where a hung install stopped (run 46296957999), so this copy is the
+    # authoritative stage log.
     local remote_log="$TERMUX_HOME/ci-native-install.log"
     adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" rm -f "$remote_log" \
         >/dev/null 2>&1 || true
 
-    log "installing freebuff-native in Termux (budget ${NATIVE_TIMEOUT}s)"
+    log "installing freebuff-native in Termux with the pre-seeded dpkg closure (budget ${NATIVE_TIMEOUT}s)"
     local status
     set +e
-    # stdin must stay attached: `adb exec-in` streams it to the device and
-    # closes the session the moment it sees EOF, so `</dev/null` returned 0
-    # before the remote script ran at all (run 46303273180). The cost is that
-    # exec-in also waits for stdin after the remote exits, which is why the
-    # budget can expire after the log already holds the answer -- the marker
-    # below is read from the log for exactly that reason.
-    # --kill-after is what makes the budget real: adb exec-in can outlive a
-    # TERM while a grandchild (apt-get) keeps the stream open. Redirect to the
-    # file rather than piping through tee: the adb server can inherit the
-    # pipe's write end and keep tee (and the job) waiting long after timeout
-    # killed the client (run 46755245796 hit the 30-minute limit this way).
-    timeout --kill-after=30s "$NATIVE_TIMEOUT" "${remote[@]}" "${install_args[@]}" \
+    # Use `adb shell`, not `adb exec-in`: exec-in waits for stdin after the
+    # remote command exits, so run 46883564911 wrote NATIVE INSTALL COMPLETE and
+    # then sat until the 300s budget killed adb (exit 124). `adb shell` returns
+    # with the remote command and needs no stdin; the device log below is still
+    # read when the stream is empty or cut short.
+    # --kill-after is what makes the budget real: adb can outlive a TERM while a
+    # grandchild keeps the stream open. Redirect to the file rather than piping
+    # through tee: the adb server can inherit the pipe's write end and keep tee
+    # (and the job) waiting long after timeout killed the client (run 46755245796
+    # hit the 30-minute limit this way).
+    timeout --kill-after=30s "$NATIVE_TIMEOUT" "${remote[@]}" \
         > "$OUT/native-install.txt" 2>&1
     status=$?
     set -e
@@ -444,35 +603,15 @@ install_native() {
         fi
     fi
 
-    # The marker is written by the install script right before it exits, so it
-    # is the reliable signal; the exit code is not, because `adb exec-in` has
-    # returned 0 for a failed remote script before.
-    local blocker
-    blocker=$(sed -n 's/^NATIVE INSTALL BLOCKED: //p' "$OUT/native-install.txt" | tail -n 1)
+    require_native_complete "$status" "$OUT/native-install.txt"
 
-    if [ -n "$blocker" ]; then
-        NATIVE_READY=0
-        NATIVE_REASON=$blocker
-        log "NATIVE CHECK: FOLLOW-UP -- $NATIVE_REASON (install exit $status)"
-    else
-        case $status in
-            0)
-                grep -q 'NATIVE INSTALL COMPLETE' "$OUT/native-install.txt" \
-                    || die "the Termux install exited 0 without running freebuff-native --check"
-                NATIVE_READY=1
-                NATIVE_REASON="freebuff-native --check exited 0"
-                log "freebuff-native is installed and --check passed"
-                ;;
-            124)
-                NATIVE_READY=0
-                NATIVE_REASON="the x86_64 install exceeded its ${NATIVE_TIMEOUT}s budget"
-                log "NATIVE CHECK: FOLLOW-UP -- $NATIVE_REASON"
-                ;;
-            *)
-                die "the x86_64 freebuff-native install failed (exit $status); see $OUT/native-install.txt"
-                ;;
-        esac
-    fi
+    NATIVE_SECONDS=$((SECONDS - started))
+    NATIVE_READY=1
+    configure_shim_log
+    NATIVE_REASON="freebuff-native --check exited 0"
+    NATIVE_STAGE=""
+    log "freebuff-native is installed and --check passed"
+    log "native step: ${NATIVE_SECONDS}s (payload cache ${NATIVE_PAYLOAD_CACHE:-unknown}; targets: <=240 s cold, <=60 s warm)"
 }
 
 install_app() {
@@ -496,8 +635,71 @@ install_app() {
         || { cat "$OUT/pm-grant.txt" >&2; die "pm grant $PERMISSION failed"; }
 }
 
-record_native_status() { # status reason
-    printf 'status=%s\nreason=%s\n' "$1" "$2" > "$OUT/native-check.txt"
+diagnose_app_context() {
+    cat > "$OUT/ci-app-context.sh" <<'EOF'
+#!/data/data/com.termux/files/usr/bin/bash
+exec > "$HOME/app-context.txt" 2>&1
+set +e
+echo "uid=$(id -u)"
+echo "HOME=$HOME"
+echo "PATH=$PATH"
+echo "LD_PRELOAD=${LD_PRELOAD:-unset}"
+echo "FREEBUFF_SHIM_LOG=${FREEBUFF_SHIM_LOG:-unset}"
+echo "== shim"
+ls -l "$HOME/.config/manicode/freebuff-spawn-shim.so"
+echo "== default version"
+timeout 20 freebuff --version
+echo "rc=$?"
+echo "== version with log"
+rm -f "$HOME/shim.log"
+FREEBUFF_SHIM_LOG="$HOME/shim.log" timeout 20 freebuff --version
+echo "rc=$?"
+echo "== shim log"
+cat "$HOME/shim.log" 2>/dev/null
+echo "== loader resolution"
+rm -f "$HOME/lddebug.txt"
+LD_DEBUG=libs FREEBUFF_SHIM_LOG="$HOME/shim.log" timeout 20 freebuff --version >/dev/null 2>"$HOME/lddebug.txt"
+echo "rc=$?"
+grep -i 'freebuff-spawn-shim' "$HOME/lddebug.txt" | head -10
+echo "== direct loader"
+LD_PRELOAD="$HOME/.config/manicode/freebuff-spawn-shim.so" FREEBUFF_SHIM_LOG="$HOME/shim.log" \
+    timeout 20 "$PREFIX/glibc/lib/ld-linux-x86-64.so.2" --library-path "$PREFIX/glibc/lib" \
+    "$HOME/.config/manicode/freebuff" --version
+echo "rc=$?"
+echo "== shim log after direct"
+cat "$HOME/shim.log" 2>/dev/null
+EOF
+    push_termux_file "$OUT/ci-app-context.sh" "$TERMUX_HOME/ci-app-context.sh"
+    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" \
+        chmod 700 "$TERMUX_HOME/ci-app-context.sh" >/dev/null 2>&1 || true
+    adb -s "$SERIAL" root > "$OUT/adb-root.txt" 2>&1 || true
+    adb -s "$SERIAL" wait-for-device >/dev/null 2>&1 || true
+    adb -s "$SERIAL" shell am start-foreground-service \
+        -n com.termux/com.termux.app.RunCommandService \
+        -a com.termux.RUN_COMMAND \
+        --es com.termux.RUN_COMMAND_PATH "$TERMUX_HOME/ci-app-context.sh" \
+        --es com.termux.RUN_COMMAND_WORKDIR "$TERMUX_HOME" \
+        --es com.termux.RUN_COMMAND_RUNNER app-shell \
+        > "$OUT/app-context-start.txt" 2>&1 || true
+    local i
+    for i in $(seq 1 60); do
+        if adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" test -s \
+                "$TERMUX_HOME/app-context.txt" >/dev/null 2>&1; then
+            break
+        fi
+        sleep 1
+    done
+    adb -s "$SERIAL" exec-out run-as "$TERMUX_PACKAGE" \
+        cat "$TERMUX_HOME/app-context.txt" > "$OUT/app-context.txt" 2>/dev/null || true
+    [ -s "$OUT/app-context.txt" ] || rm -f "$OUT/app-context.txt"
+}
+
+record_native_status() { # status reason [seconds] [cache]
+    {
+        printf 'status=%s\nreason=%s\n' "$1" "$2"
+        if [ -n "${3:-}" ]; then printf 'seconds=%s\n' "$3"; fi
+        if [ -n "${4:-}" ]; then printf 'cache=%s\n' "$4"; fi
+    } > "$OUT/native-check.txt"
 }
 
 skip_native_in_provisioning() {
@@ -505,9 +707,9 @@ skip_native_in_provisioning() {
     # The workflow's NATIVE_CHECK=skip reason was selected at startup; keep it.
     # The CLI flag's reason applies only when no workflow reason was set.
     if [ -z "$NATIVE_REASON" ]; then
-        NATIVE_REASON="--skip-native-check: the native install check is a follow-up"
+        NATIVE_REASON="--skip-native-check: the native install check was explicitly skipped"
     fi
-    log "NATIVE CHECK: FOLLOW-UP -- $NATIVE_REASON"
+    log "NATIVE CHECK: SKIPPED -- $NATIVE_REASON"
 }
 
 run_tests() {
@@ -546,9 +748,18 @@ finish() {
         else
             adb -s "$SERIAL" logcat -d -t 500 > "$OUT/logcat.txt" 2>&1 || true
         fi
+        if [ "${NATIVE_READY:-0}" -eq 1 ]; then
+            timeout 20 adb -s "$SERIAL" exec-out run-as "$TERMUX_PACKAGE" \
+                cat "$TERMUX_HOME/shim.log" > "$OUT/shim.log" 2>/dev/null || true
+        fi
         adb devices > "$OUT/adb-devices.txt" 2>&1 || true
     fi
     if [ "$status" -ne 0 ]; then
+        if [ -n "${NATIVE_STAGE:-}" ] && [ -n "${OUT:-}" ] \
+                && [ ! -s "$OUT/native-check.txt" ]; then
+            printf 'status=failed\nreason=the native install did not complete\n' \
+                > "$OUT/native-check.txt"
+        fi
         printf 'emulator e2e: failed (exit %s); artifacts are in %s\n' \
             "$status" "$OUT" >&2
     fi
@@ -634,21 +845,23 @@ main() {
     else
         NATIVE_READY=0
         NATIVE_REASON="--no-provision: Termux and freebuff-native were not installed by this wrapper"
-        log "NATIVE CHECK: FOLLOW-UP -- $NATIVE_REASON"
+        log "NATIVE CHECK: SKIPPED -- $NATIVE_REASON"
     fi
 
     if [ "$NATIVE_READY" -eq 1 ]; then
-        record_native_status covered "$NATIVE_REASON"
+        record_native_status complete "$NATIVE_REASON" "$NATIVE_SECONDS" \
+            "${NATIVE_PAYLOAD_CACHE:-unknown}"
+        diagnose_app_context || true
     else
-        record_native_status follow-up "$NATIVE_REASON"
+        record_native_status skipped "$NATIVE_REASON"
     fi
 
     run_tests
 
     if [ "$NATIVE_READY" -eq 1 ]; then
-        log "ok (including the native install check)"
+        log "ok (including the complete native install check)"
     else
-        log "ok (UI/consent/result-terminal/denied only; the native check is a follow-up, not a pass)"
+        log "ok (UI/consent/result-terminal/denied only; the native check was explicitly skipped, not passed)"
     fi
 }
 
