@@ -46,7 +46,6 @@ public final class TerminalPaneTest {
 
     private static final String PACKAGE = "io.github.mbanucu.freebuffnative";
     private static final String FRAMEWORK = PACKAGE + ":id/";
-    private static final long SHORT = 10_000;
     private static final long LONG = 120_000;
 
     private UiDevice device;
@@ -60,11 +59,12 @@ public final class TerminalPaneTest {
         device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         device.executeShellCommand("am start -W --activity-clear-task -n "
                 + PACKAGE + "/.MainActivity");
-        assertTrue("the app starts",
-                device.wait(Until.hasObject(By.text("TERMUX READINESS")), 20_000));
-        UiObject2 check = device.wait(Until.findObject(
-                By.res(FRAMEWORK + "setup_check")), SHORT);
-        assertNotNull("the check action is on the home screen", check);
+        assertTrue("the app starts on the Overview page",
+                device.wait(Until.hasObject(By.res(FRAMEWORK + "setup_page_title")
+                        .text("Overview")), 20_000));
+        Navigation.open(device, "setup_menu_setup", "Setup");
+        assertTrue("the check action is enabled on Setup",
+                Navigation.waitForEnabled(device, FRAMEWORK + "setup_check", 20_000));
         Scrolling.click(device, By.res(FRAMEWORK + "setup_check"));
         assertTrue("the shared result screen appears",
                 device.wait(Until.hasObject(By.text("Check freebuff")), LONG));

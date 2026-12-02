@@ -11,12 +11,17 @@ import androidx.test.uiautomator.UiObject2;
 /**
  * Scrolls the framework's page until a view is on screen.
  *
- * <p>The shared screens build one ScrollView per page.  A consent or result
- * page can be taller than a phone, so a selector may find the view while its
- * bounds are still outside the display, or the view may not be in the
- * accessibility tree until the page scrolls.  UiObject2.click() uses screen
- * bounds, so the helpers here move the page first and never click an
+ * <p>The shared screens build one ScrollView per page.  A consent, result or
+ * home destination page can be taller than a phone, so a selector may find the
+ * view while its bounds are still outside the display, or the view may not be
+ * in the accessibility tree until the page scrolls.  UiObject2.click() uses
+ * screen bounds, so the helpers here move the page first and never click an
  * off-screen point.
+ *
+ * <p>Full-screen pages make that ScrollView the {@code setup_root}.  On the
+ * navigation shell the root is the top bar and content frame instead, and the
+ * scrollable page lives below {@code setup_content}; {@link #page} finds it
+ * without assuming which shape is on screen.
  */
 final class Scrolling {
 
@@ -33,7 +38,7 @@ final class Scrolling {
         if (visible(object)) {
             return object;
         }
-        UiObject2 page = device.findObject(By.res(ROOT));
+        UiObject2 page = page(device);
         if (page == null) {
             return object;
         }
@@ -66,6 +71,35 @@ final class Scrolling {
         }
         object.click();
         device.waitForIdle();
+    }
+
+    /**
+     * The scrollable page, whether the root itself scrolls or a destination
+     * page is nested in the shell's content frame.
+     */
+    private static UiObject2 page(UiDevice device) {
+        UiObject2 root = device.findObject(By.res(ROOT));
+        if (root != null && root.isScrollable()) {
+            return root;
+        }
+        Rect outer = root == null ? null : root.getVisibleBounds();
+        UiObject2 best = null;
+        int bestArea = 0;
+        for (UiObject2 candidate : device.findObjects(By.scrollable(true))) {
+            Rect bounds = candidate.getVisibleBounds();
+            if (bounds.width() <= 0 || bounds.height() <= 0) {
+                continue;
+            }
+            if (outer != null && !Rect.intersects(outer, bounds)) {
+                continue;
+            }
+            int area = bounds.width() * bounds.height();
+            if (area > bestArea) {
+                best = candidate;
+                bestArea = area;
+            }
+        }
+        return best != null ? best : root;
     }
 
     private static boolean visible(UiObject2 object) {
