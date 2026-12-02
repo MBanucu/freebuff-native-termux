@@ -235,14 +235,16 @@ still unverified:
   Gradle 9.9.2 at all**, so the image must carry the newer wrapper for the
   listing to succeed.
 - Signing with F-Droid's repository key and publishing the signed APK.
-- The fdroid/fdroiddata review. The 0.2.0 app is tagged `android-v0.2.0` at
+- The fdroid/fdroiddata review. The 0.2.0 app was tagged `android-v0.2.0` at
   `35666ef` and submitted as
-  [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082); the
-  merge request is open on `add-io-github-mbanucu-freebuffnative` with a green
-  pipeline, and the review is still open. The first merge request, !58019,
-  passed its pipeline but was closed by `linsui` on 2026-11-19 without merging.
-  Its notes are not public without a GitLab token, so the reason is not recorded
-  here. It is the closed predecessor, not the current submission.
+  [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) on
+  `add-io-github-mbanucu-freebuffnative` with a green pipeline. The maintainer
+  closed that merge request under the three-month maintenance policy, so it is
+  not being resubmitted; the 0.3.0 app is prepared but not tagged or published.
+  The first merge request, !58019, passed its pipeline but was closed by
+  `linsui` on 2026-11-19 without merging. Its notes are not public without a
+  GitLab token, so the reason is not recorded here. It is the closed
+  predecessor.
 
 `fdroid build --server` was not attempted: this host has no buildserver
 configured, no Vagrant, and no server SSH key, and inventing one is out of

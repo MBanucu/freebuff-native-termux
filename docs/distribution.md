@@ -9,7 +9,7 @@ why "get it on F-Droid" cannot mean "get the .deb on F-Droid".
 | Signed APT repository (GitHub Pages) | `pkg install freebuff-repo && pkg install freebuff-native` | live, both architectures, updates through `pkg` |
 | Release debs | `pkg install ./freebuff-native_<version>_<arch>.deb` | live on `v1.1.0` |
 | TUR | `pkg install freebuff-native` after `tur-repo` | recipe draft in `tur/`, request open at termux-user-repository/tur#3109 |
-| F-Droid | install an app, then set up Termux | app 0.2.0, tagged `android-v0.2.0` at `35666ef` and submitted as [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) with a green pipeline; review open; a local `fdroid build` of the 9.5.2 line passes ([verification](fdroid-verification.md)) |
+| F-Droid | install an app, then set up Termux | app 0.3.0 prepared; the 0.2.0 submission [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) had a green pipeline but was closed by the maintainer under the three-month maintenance policy and is not being resubmitted; a local `fdroid build` of the 9.5.2 line passes ([verification](fdroid-verification.md)) |
 | Upstream docs | a Termux line in freebuff's docs | comment on CodebuffAI/freebuff#1688; no PR yet |
 
 ## APT repository
@@ -94,15 +94,18 @@ command through `RUN_COMMAND`, and reports `--check` output on the shared result
 screen with a read-only terminal and copy. The menu footer and About page show
 the packaged app version, the framework version and the recipe's capabilities.
 
-The 0.2.0 app is tagged and submitted; the review is still open:
+The 0.3.0 app is prepared in this tree. The 0.2.0 submission was closed and is
+not being resubmitted:
 
 - `android-v0.2.0` points at `35666ef91f2dac2f65ab259ca0fabb4fd87dbf44`; the
-  tag's `android` and `test` runs are green.
+  tag's `android` and `test` runs are green. The 0.3.0 tree is prepared here;
+  `android-v0.3.0`, signing and publishing are manual maintainer steps.
 - Merge request
-  [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) is open
-  on `add-io-github-mbanucu-freebuffnative`, head `eb3607f8`, with pipeline
-  [`3140809667`](https://gitlab.com/fdroid/fdroiddata/-/pipelines/3140809667)
-  green. It is not merged yet.
+  [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) was
+  opened on `add-io-github-mbanucu-freebuffnative`, head `eb3607f8`, with
+  pipeline [`3140809667`](https://gitlab.com/fdroid/fdroiddata/-/pipelines/3140809667)
+  green, then closed by the maintainer under the three-month maintenance policy.
+  It is not being resubmitted.
 - The closed predecessor,
   [!58019](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58019), passed
   its pipeline but was closed on 2026-11-19 without merging; it is not the
@@ -114,7 +117,7 @@ The 0.2.0 app is tagged and submitted; the review is still open:
   and can still write the fastlane stills (`--screenshots`).
 - A local `fdroid build` of the 9.5.2 / 9.9.2 line passes
   ([fdroid-verification.md](fdroid-verification.md)); that measurement predates
-  the 0.2.0 dependency set, so it is toolchain evidence, not a hash for this
+  the 0.3.0 dependency set, so it is toolchain evidence, not a hash for this
   tree.
 - Expect the reviewer to ask why this is an app rather than a script — the
   answer is consent, detection, status, and recovery when Termux blocks
