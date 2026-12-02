@@ -33,8 +33,9 @@ glibc_apt_timeout() {
     if [[ -z $seconds ]]; then
         if [[ $PKGARCH == x86_64 ]]; then seconds=45; else seconds=180; fi
     fi
-    if [[ ! $seconds =~ ^[0-9]+([.][0-9]+)?$ ]]; then
-        die "invalid FREEBUFF_GLIBC_APT_TIMEOUT '$seconds' (want seconds, e.g. 45)"
+    # Reject zero: GNU timeout treats a 0 duration as "no timeout".
+    if [[ ! $seconds =~ ^([0-9]*[1-9][0-9]*([.][0-9]+)?|0*[.][0-9]*[1-9][0-9]*)$ ]]; then
+        die "invalid FREEBUFF_GLIBC_APT_TIMEOUT '$seconds' (want positive seconds, e.g. 45)"
     fi
     printf '%s\n' "$seconds"
 }

@@ -49,6 +49,15 @@ expect_status 1 $? 'does not resolve the unused alternative'
 expect_eq 'runner-sha' "$(grep '^glibc-runner' "$WORK/tsv" | cut -f4)" \
     'the TSV carries the index SHA256'
 
+begin 'the apt budget is bounded and positive'
+out=$(helper 'PKGARCH=x86_64; FREEBUFF_GLIBC_APT_TIMEOUT=0; glibc_apt_timeout' 2>&1)
+expect_status 1 $? 'zero is rejected (GNU timeout treats it as unbounded)'
+expect_contains "$out" 'positive seconds' 'the rejection explains the budget'
+expect_eq 45 "$(helper 'PKGARCH=x86_64; FREEBUFF_GLIBC_APT_TIMEOUT=; glibc_apt_timeout')" \
+    'x86_64 gets the short default'
+expect_eq 180 "$(helper 'PKGARCH=aarch64; FREEBUFF_GLIBC_APT_TIMEOUT=; glibc_apt_timeout')" \
+    'aarch64 keeps the longer default'
+
 # A one-package fixture whose Filename is served by the fake curl.  Tests that
 # need a different hash pass one in; the fixture itself is gzip-compressed.
 write_glibc_index() { # path sha [arch]
