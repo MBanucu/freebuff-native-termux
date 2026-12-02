@@ -40,24 +40,23 @@ RepoType: git
 Repo: https://github.com/MBanucu/freebuff-native-termux.git
 
 Builds:
-  - versionName: 0.2.0
-    versionCode: 2
-    commit: 35666ef91f2dac2f65ab259ca0fabb4fd87dbf44
-    subdir: android
-    gradle:
-      - yes
-    prebuild:
-      - sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
-    output: app/build/outputs/apk/release/*.apk
   - versionName: 0.1.0
     versionCode: 1
     commit: 7302e11137820ff571a643fde79159f25d32fd3b
     subdir: android
     gradle:
       - yes
-    prebuild:
-      - sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
     output: app/build/outputs/apk/release/*.apk
+    prebuild: sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
+
+  - versionName: 0.2.0
+    versionCode: 2
+    commit: 35666ef91f2dac2f65ab259ca0fabb4fd87dbf44
+    subdir: android
+    gradle:
+      - yes
+    output: app/build/outputs/apk/release/*.apk
+    prebuild: sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
 
 MaintainerNotes: |-
   This repository ships two artefacts: the Termux package (tags `v*`, e.g.
