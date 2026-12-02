@@ -42,7 +42,7 @@ Repo: https://github.com/MBanucu/freebuff-native-termux.git
 Builds:
   - versionName: 0.2.0
     versionCode: 2
-    commit: 730c61ffa5732970007262e76467323eab9fe6df
+    commit: 35666ef91f2dac2f65ab259ca0fabb4fd87dbf44
     subdir: android
     gradle:
       - yes
