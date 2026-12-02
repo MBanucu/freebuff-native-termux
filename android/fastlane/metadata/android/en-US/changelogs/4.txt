@@ -1,0 +1,4 @@
+The result page now replays the command's real terminal output, so you see
+exactly what ran. Result and diagnostics output render in an accessible
+terminal. The result terminal scrolls its own history without moving the page,
+and Copy output still returns the clean result lines.
