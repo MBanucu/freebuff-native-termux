@@ -204,11 +204,11 @@ for artifact in runtime_modules:
     check('module = "io.github.mbanucu:' + artifact + '"' in catalog
           and 'version.ref = "' + artifact + '"' in catalog,
           "the catalog exposes " + artifact + " by module coordinate")
-check(catalog_version("android-accessible-terminal") == "0.3.2",
-      "the result terminal is pinned to AAT 0.3.2",
+check(catalog_version("android-accessible-terminal") == "0.3.3",
+      "the result terminal is pinned to AAT 0.3.3",
       catalog_version("android-accessible-terminal"))
-check(catalog_version("termux-setup-framework") == "0.3.1",
-      "the shared screens and transport are pinned to the framework 0.3.1",
+check(catalog_version("termux-setup-framework") == "0.3.2",
+      "the shared screens and transport are pinned to the framework 0.3.2",
       catalog_version("termux-setup-framework"))
 
 runtime = [line.strip() for line in gradle.splitlines()

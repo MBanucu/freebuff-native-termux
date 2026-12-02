@@ -27,15 +27,18 @@ appVersionName = "0.3.0"
 # Native terminal view, published from MBanucu/android-accessible-terminal.
 # 0.3.0 added the read-only terminal mode this app uses (setReadOnly, feed,
 # setHistoryLimit); 0.3.1 exposes the host view's resource id so UiAutomator can
-# find the result pane with By.res.  GPL-3.0-or-later.
-android-accessible-terminal = "0.3.2"
+# find the result pane with By.res; 0.3.3 keeps a drag inside the result
+# terminal scrolling its history instead of the page.  GPL-3.0-or-later.
+android-accessible-terminal = "0.3.3"
 
 # Shared setup framework: the SetupAgent recipe contract, the navigation shell
 # with Overview/Setup/Tools/Help/About, the About version block and contextual
 # help, the consent/run/result/uninstall screens, the Termux preflight and the
 # Termux-backed transport.  0.3.1 replays the streamed PTY on the result page
-# when the host grants INTERNET for the loopback output socket.
-termux-setup-framework = "0.3.1"
+# when the host grants INTERNET for the loopback output socket; 0.3.2 shows
+# diagnostics in an AAT pane inside a plain dialog and replays the result at
+# the live grid width after layout.
+termux-setup-framework = "0.3.2"
 
 # Test-only: the recipe test runs on the JVM, never on a device.
 junit = "4.13.2"
