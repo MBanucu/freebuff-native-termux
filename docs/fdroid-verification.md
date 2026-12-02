@@ -200,10 +200,15 @@ pushes and manual dispatch, not pull requests. It builds
 `./gradlew --no-daemon --no-build-cache --rerun-tasks clean assembleRelease`
 twice, copies the APK after each run, prints both SHA-256 values and compares
 them with `cmp`; a mismatch fails with
-`::error::release build is not reproducible`. Transient Maven Central 429 and
-dependency-resolution failures are retried up to four times with a growing
-sleep. The **unsigned** release APK is compared because the debug APK carries a
-per-machine debug signature, so its bytes cannot match across machines.
+`::error::release build is not reproducible`. Each build is attempted up to
+eight times, with repository-level retry inside Gradle
+(`-Dorg.gradle.internal.repository.max.retries=8`,
+`-Dorg.gradle.internal.repository.initial.backoff=15000`) and an outer
+exponential backoff of 25 s doubling to a 5-minute cap. That covers transient
+Maven Central 429 responses and dependency-resolution failures without adding a
+third-party mirror. The **unsigned** release APK is compared because the debug
+APK carries a per-machine debug signature, so its bytes cannot match across
+machines.
 
 Run the same check locally from `android/`:
 
