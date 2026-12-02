@@ -2,10 +2,10 @@
 # this file ships with, so change the wrapper, the workflow and the fdroiddata
 # notes together with `agp`.
 #
-# The shipped app depends only on the pinned runtime modules below (the Termux
-# RUN_COMMAND integration, the accessible terminal view and the shared setup
-# contract); the JUnit and androidx.test libraries are test-only and never
-# enter the APK.
+# The shipped app depends only on the shared setup framework and the accessible
+# terminal view it draws with; the framework pins and brings the Termux
+# RUN_COMMAND integration transitively.  The JUnit and androidx.test libraries
+# are test-only and never enter the APK.
 
 [versions]
 # Keep this pair together: AGP 9.5.2 requires Gradle 9.6 or newer, and the
@@ -24,22 +24,15 @@ buildTools = "36.0.0"
 appVersionCode = "1"
 appVersionName = "0.1.0"
 
-# Termux RUN_COMMAND intent builder and result parser, published from
-# MBanucu/termux-adb-bridge v0.1.0.  Both are pinned to the same release; the
-# library's minSdk is 21, below this app's 24.
-termux-run-command = "0.1.0"
-termux-result = "0.1.0"
-
 # Native terminal view, published from MBanucu/android-accessible-terminal.
-# 0.3.0 added the read-only log mode this app uses (setReadOnly, appendLine,
-# setHistoryLimit, append); 0.3.1 exposes the host view's resource id so
-# UiAutomator can find the pane with By.res.  GPL-3.0-or-later.
+# 0.3.0 added the read-only terminal mode this app uses (setReadOnly, feed,
+# setHistoryLimit); 0.3.1 exposes the host view's resource id so UiAutomator can
+# find the result pane with By.res.  GPL-3.0-or-later.
 android-accessible-terminal = "0.3.2"
 
-# Shared setup contract: SetupAgent, Consent, UninstallOption, Capability and
-# SetupAgentValidator.  The shared flow and screens arrive in 0.2.0; until then
-# this app keeps its existing screens and only exposes the recipe.
-termux-setup-framework = "0.1.0"
+# Shared setup framework: the SetupAgent recipe contract, the home/consent/run/
+# result/uninstall screens, the Termux preflight and the Termux-backed transport.
+termux-setup-framework = "0.2.1"
 
 # Test-only: the recipe test runs on the JVM, never on a device.
 junit = "4.13.2"
@@ -50,8 +43,6 @@ androidx-test-ext-junit = "1.2.1"
 androidx-test-uiautomator = "2.3.0"
 
 [libraries]
-termux-run-command = { module = "io.github.mbanucu:termux-run-command", version.ref = "termux-run-command" }
-termux-result = { module = "io.github.mbanucu:termux-result", version.ref = "termux-result" }
 android-accessible-terminal = { module = "io.github.mbanucu:android-accessible-terminal", version.ref = "android-accessible-terminal" }
 termux-setup-framework = { module = "io.github.mbanucu:termux-setup-framework", version.ref = "termux-setup-framework" }
 

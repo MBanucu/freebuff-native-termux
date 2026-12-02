@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- The instrumentation test reads the log pane by this id. -->
-    <item name="output_log" type="id" />
-</resources>

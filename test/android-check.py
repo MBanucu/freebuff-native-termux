@@ -61,11 +61,10 @@ expected = [
     ANDROID / "app" / "build.gradle.kts",
     APP / "AndroidManifest.xml",
     APP / "res" / "values" / "strings.xml",
-    APP / "res" / "values" / "ids.xml",
     APP / "res" / "values" / "themes.xml",
     APP / "res" / "drawable" / "ic_launcher.xml",
     JAVA / "MainActivity.java",
-    JAVA / "RunCommandReceiver.java",
+    JAVA / "FreebuffAgent.java",
     FASTLANE / "title.txt",
     FASTLANE / "short_description.txt",
     FASTLANE / "full_description.txt",
@@ -107,10 +106,8 @@ if manifest is not None:
               "the launcher activity resolves to MainActivity")
 
         receiver = application.find("receiver")
-        check(receiver is not None
-              and receiver.get(NS + "exported") == "false"
-              and receiver.get(NS + "name") == ".RunCommandReceiver",
-              "the result receiver is internal",
+        check(receiver is None,
+              "the app declares no private result receiver: the framework owns it",
               None if receiver is None else receiver.attrib)
 
         launcher = application.find("activity/intent-filter/category")
@@ -193,8 +190,7 @@ check(termux_script.startswith("#!/bin/sh\n") and termux_build.stat().st_mode & 
 check('exec bash "$0" "$@"' in termux_script,
       "the Termux build script re-execs bash for its arrays")
 
-runtime_modules = ("termux-run-command", "termux-result",
-                   "android-accessible-terminal", "termux-setup-framework")
+runtime_modules = ("android-accessible-terminal", "termux-setup-framework")
 for artifact in runtime_modules:
     module_version = catalog_version(artifact)
     check(module_version is not None, "the catalog pins " + artifact, module_version)
@@ -202,22 +198,27 @@ for artifact in runtime_modules:
           and 'version.ref = "' + artifact + '"' in catalog,
           "the catalog exposes " + artifact + " by module coordinate")
 check(catalog_version("android-accessible-terminal") == "0.3.2",
-      "the read-only log pane is pinned to AAT 0.3.2",
+      "the result terminal is pinned to AAT 0.3.2",
       catalog_version("android-accessible-terminal"))
+check(catalog_version("termux-setup-framework") == "0.2.1",
+      "the shared screens and transport are pinned to the framework 0.2.1",
+      catalog_version("termux-setup-framework"))
 
 runtime = [line.strip() for line in gradle.splitlines()
            if re.match(r"\s*(implementation|api)\s*\(", line)]
 check(bool(runtime), "the app depends on the pinned runtime modules", "")
 allowed_runtime = {
-    "implementation(libs.termux.run.command)",
-    "implementation(libs.termux.result)",
     "implementation(libs.android.accessible.terminal)",
     "implementation(libs.termux.setup.framework)",
 }
 check(all(line in allowed_runtime for line in runtime),
       "the shipped app adds only the pinned runtime modules", ", ".join(runtime))
 check("implementation(libs.android.accessible.terminal)" in runtime,
-      "the shipped app embeds the AAT log pane", ", ".join(runtime))
+      "the shipped app embeds the AAT result terminal", ", ".join(runtime))
+check("implementation(libs.termux.run.command)" not in runtime
+      and "implementation(libs.termux.result)" not in runtime,
+      "the Termux RUN_COMMAND integration arrives through the framework",
+      ", ".join(runtime))
 check("androidTestImplementation" in gradle,
       "the end-to-end test is a test-only dependency")
 runner = re.search(r'testInstrumentationRunner\s*=\s*\n?\s*"([^"]+)"', gradle)
@@ -256,7 +257,7 @@ check(not unknown, "every string the code uses is defined", ", ".join(unknown))
 empty = sorted(name for name, text in strings.items() if not text.strip())
 check(not empty, "no string is empty", ", ".join(empty))
 
-for name in ("app_name", "consent_message", "permission_message"):
+for name in ("app_name",):
     check(name in strings, "the resource defines " + name + "", "")
 
 # --- java --------------------------------------------------------------------
@@ -272,15 +273,29 @@ for path in sorted(JAVA.glob("*.java")):
           "%d vs %d" % (source.count("{"), source.count("}")))
     check(len(source) > 0, path.name + " is not empty")
 
-runner = read(JAVA / "MainActivity.java")
-check("io.github.mbanucu.termux.TermuxCommand" in runner
-      and "TermuxCommand.builder(this)" in runner,
-      "the activity sends commands through termux-run-command")
-check("TermuxContract.PERMISSION_RUN_COMMAND" in runner,
-      "the activity takes the Termux permission from the library")
-check("TermuxContract.DEFAULT_BASH" in runner
-      and "TermuxContract.DEFAULT_HOME" in runner,
-      "the activity takes the Termux paths from the library")
+activity = read(JAVA / "MainActivity.java")
+check("extends SetupActivity" in activity and "io.github.mbanucu.termux.setup.SetupActivity" in activity,
+      "the launcher activity uses the shared setup screens")
+check("return new FreebuffAgent();" in activity,
+      "the launcher activity returns the Freebuff recipe")
+check("TermuxCommand" not in activity and "TerminalView" not in activity,
+      "the launcher activity owns no command or log-pane code")
+
+recipe = read(JAVA / "FreebuffAgent.java")
+check("implements SetupAgent" in recipe,
+      "the recipe implements the shared SetupAgent contract")
+check("MainActivity" not in recipe,
+      "the recipe is independent of the activity")
+check("freebuff-native --download" in recipe,
+      "setup uses the documented installer entry point")
+check("REPOSITORY = \"https://mbanucu.github.io/freebuff-native-termux\"" in recipe
+      and "\"/install.sh | bash\"" in recipe,
+      "setup uses the published repository")
+check("about 540 MB" in recipe and "glibc runtime" in recipe
+      and "spawn shim" in recipe,
+      "the consent discloses the size, the glibc runtime and the shim")
+check("SETUP_INSTALLED" in recipe and "freebuff-native --check" in recipe,
+      "the check emits the shared status contract")
 for path in sorted(JAVA.glob("*.java")):
     source = read(path)
     check("com.termux.RUN_COMMAND_" not in source,
@@ -288,21 +303,8 @@ for path in sorted(JAVA.glob("*.java")):
     for key in ("stdout", "stderr", "exitCode", "errmsg"):
         check('"' + key + '"' not in source,
               path.name + " does not re-type the " + key + " result key")
-receiver = read(JAVA / "RunCommandReceiver.java")
-check("TermuxResultDispatcher.parse(" in receiver
-      and "getBundleExtra(" not in receiver,
-      "the receiver parses results with termux-result")
-check("io.github.mbanucu.terminal.TerminalView" in runner
-      and "output.setReadOnly(true)" in runner,
-      "the output is a read-only AAT TerminalView")
-check("output.appendLine(" in runner and "output.setHistoryLimit(" in runner,
-      "the output pane appends lines and bounds its scrollback")
-check("output.setText(" not in runner,
-      "the old block-at-once TextView output is gone")
-check("freebuff-native --download" in runner,
-      "setup uses the documented installer entry point")
-check("https://mbanucu.github.io/freebuff-native-termux/install.sh" in runner,
-      "setup uses the published repository")
+    check("output_log" not in source,
+          path.name + " has no reference to the removed local log pane")
 
 # --- fdroiddata --------------------------------------------------------------
 

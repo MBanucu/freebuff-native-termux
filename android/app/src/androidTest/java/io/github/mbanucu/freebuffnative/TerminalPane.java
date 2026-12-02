@@ -11,24 +11,22 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
 import androidx.test.runner.lifecycle.Stage;
 
 import java.util.Collection;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.mbanucu.terminal.TerminalView;
 
 /**
- * Reads the app's read-only log pane from the instrumentation process.
+ * Reads the framework's result terminal from the instrumentation process.
  *
  * <p>The pane is not an {@code EditText} with one text value: AAT publishes one
  * accessibility node per visible row.  The full text still exists in the view,
- * and the tests use both: {@link #screenText()} keeps the assertions the old
- * output {@code TextView} supported, while {@link #accessibilityText()} and
- * {@link #rowCount()} prove the rows are what a reader gets.
+ * and the tests use both: {@link #screenText()} feeds exact copy assertions,
+ * while {@link #accessibilityText()} and {@link #rowCount()} prove the rows are
+ * what a reader gets.
  */
 final class TerminalPane {
 
     static final String PACKAGE = "io.github.mbanucu.freebuffnative";
-    private static final String ID = PACKAGE + ":id/output_log";
     private static final String TERMINAL_CLASS =
             "io.github.mbanucu.terminal.TerminalView";
     private static final int UI_AUTOMATION_FLAGS =
@@ -61,7 +59,7 @@ final class TerminalPane {
 
     static TerminalView view() {
         MainActivity activity = activity();
-        return activity == null ? null : activity.findViewById(R.id.output_log);
+        return activity == null ? null : activity.findViewById(io.github.mbanucu.R.id.setup_terminal);
     }
 
     /** The pane's whole text, including history that scrolled off the grid. */
@@ -69,7 +67,8 @@ final class TerminalPane {
         AtomicReference<String> text = new AtomicReference<>();
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             MainActivity activity = activityOnMain();
-            TerminalView view = activity == null ? null : activity.findViewById(R.id.output_log);
+            TerminalView view = activity == null
+                    ? null : activity.findViewById(io.github.mbanucu.R.id.setup_terminal);
             if (view != null) {
                 text.set(view.screenText());
             }
@@ -77,33 +76,16 @@ final class TerminalPane {
         return text.get();
     }
 
-    /** The host node found only through its view id, or null. */
-    static AccessibilityNodeInfo hostByViewId() {
-        AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation()
-                .getUiAutomation(UI_AUTOMATION_FLAGS).getRootInActiveWindow();
-        if (root == null) {
-            return null;
-        }
-        List<AccessibilityNodeInfo> matches =
-                root.findAccessibilityNodeInfosByViewId(ID);
-        return matches.isEmpty() ? null : matches.get(0);
-    }
-
     /** The host accessibility node that owns the virtual row nodes. */
     static AccessibilityNodeInfo host() {
-        AccessibilityNodeInfo host = hostByViewId();
-        if (host != null) {
-            return host;
-        }
         AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation()
                 .getUiAutomation(UI_AUTOMATION_FLAGS).getRootInActiveWindow();
         return root == null ? null : findTerminal(root);
     }
 
     /**
-     * The host node's bounds.  AAT 0.3.1 fills {@code viewIdResourceName}, so
-     * the host is normally found by id; the class-name walk stays as a guard
-     * for a node the framework has not refreshed yet.
+     * The host node's bounds.  AAT synthesizes the terminal host node itself
+     * and does not copy the view id onto it, so the host is found by its class.
      */
     static Rect bounds() {
         AccessibilityNodeInfo host = host();
@@ -159,7 +141,7 @@ final class TerminalPane {
         }
     }
 
-    /** How many non-blank rows the pane put in the accessibility tree. */
+    /** How many rows the pane put in the accessibility tree. */
     static int rowCount() {
         AccessibilityNodeInfo host = host();
         return host == null ? -1 : host.getChildCount();

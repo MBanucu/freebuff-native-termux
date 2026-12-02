@@ -54,7 +54,7 @@ echo "== freebuff-native --download"
 # and the host never saw an exit because `adb exec-in` keeps the stream open
 # until stdin closes (the wrapper now redirects /dev/null). Bound the step and
 # dump the real error, so the blocker is written down instead of hidden.
-if ! timeout 420 freebuff-native --download; then
+if ! timeout --kill-after=30s 420 freebuff-native --download; then
     echo "== diagnostics: the install did not finish"
     echo "---- freebuff --version"
     timeout 60 freebuff --version 2>&1 | tail -40 || true

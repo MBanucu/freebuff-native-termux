@@ -2,9 +2,10 @@
 <!--
   Setup companion for freebuff-native.
 
-  It does not bundle freebuff: it explains what will be downloaded, asks for
-  consent, and hands a single command to Termux through RUN_COMMAND.  The only
-  permission it asks for is Termux's own RUN_COMMAND permission.
+  It does not bundle freebuff: the shared setup framework explains what will be
+  downloaded, asks for consent, and hands a single command to Termux through
+  RUN_COMMAND. The only permission it asks for is Termux's own RUN_COMMAND
+  permission.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -32,11 +33,5 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- Termux answers the PendingIntent this app hands it, delivered
-             explicitly to this non-exported receiver. -->
-        <receiver
-            android:name=".RunCommandReceiver"
-            android:exported="false" />
     </application>
 </manifest>

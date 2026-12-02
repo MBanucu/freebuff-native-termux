@@ -14,21 +14,21 @@ import io.github.mbanucu.termux.setup.UninstallOption;
 /**
  * The Freebuff recipe for the shared setup framework.
  *
- * <p>It describes only the product-specific facts: the commands the app already
- * sends to Termux, the disclosure shown before them, the supported uninstall
- * choices and the capabilities the shared flow may expose. The framework owns
- * the screens and the Termux transport; the existing activity keeps using the
- * same command constants until those screens are migrated.
+ * <p>It describes only the product-specific facts: the commands the app sends
+ * to Termux, the disclosure shown before them, the supported uninstall choices
+ * and the capabilities the shared flow may expose. The framework owns the
+ * screens and the Termux transport.
  */
 public final class FreebuffAgent implements SetupAgent {
 
     /** Where the installer and the signed APT repository are published. */
     private static final String REPOSITORY = "https://mbanucu.github.io/freebuff-native-termux";
 
-    // The activity still owns these two commands until the shared screens
-    // replace it; read them here instead of keeping a second copy.
-    static final String INSTALL_COMMAND = MainActivity.SETUP_COMMAND;
-    static final String CHECK_BASE = MainActivity.CHECK_COMMAND;
+    static final String INSTALL_COMMAND =
+            "curl -fsSL " + REPOSITORY + "/install.sh | bash"
+                    + " && pkg install -y freebuff-native"
+                    + " && freebuff-native --download";
+    static final String CHECK_BASE = "freebuff-native --check";
     static final String OPEN_COMMAND = "freebuff";
 
     /**
@@ -40,10 +40,10 @@ public final class FreebuffAgent implements SetupAgent {
      * The installer's output is discarded, so no path, token or credential can
      * reach the status card.
      *
-     * <p>Transport safety: the app sends this string as one argv element after
-     * {@code bash -lc}, so Termux does not quote, re-split or wrap it again.
-     * The quoting below is exactly what the inner bash sees; the snippet sticks
-     * to POSIX sh syntax so it also works under {@code sh}.
+     * <p>Transport safety: the framework sends this string as one argv element
+     * after {@code bash -lc}, so Termux does not quote, re-split or wrap it
+     * again. The quoting below is exactly what the inner bash sees; the snippet
+     * sticks to POSIX sh syntax so it also works under {@code sh}.
      */
     static final String CHECK_COMMAND =
             "pkg=missing; "
@@ -83,16 +83,29 @@ public final class FreebuffAgent implements SetupAgent {
             + "if [ -n \"$error\" ]; then printf 'SETUP_ERROR=%s\\n' \"$error\"; fi; "
             + "exit 0";
 
+    // The framework's consent screen has no free-form body, so the facts that
+    // used to be a paragraph live in the source bullets. It still shows the
+    // title, the total download and the exact command.
     private static final Consent CONSENT = Consent.of(
             "Download about 540 MB?",
             "about 540 MB",
             Arrays.asList(
-                    REPOSITORY + "/install.sh",
-                    REPOSITORY + "/",
-                    "https://packages-cf.termux.dev/apt/termux-glibc",
-                    "https://github.com/CodebuffAI/codebuff-community/releases"),
+                    "Installer: " + REPOSITORY + "/install.sh",
+                    "APT repository: " + REPOSITORY + "/ "
+                            + "(signed freebuff-native package, about 30 KB)",
+                    "glibc runtime: https://packages-cf.termux.dev/apt/termux-glibc "
+                            + "(about 400 MB installed)",
+                    "Freebuff release: "
+                            + "https://github.com/CodebuffAI/codebuff-community/releases "
+                            + "(about 136 MB, verified against its published sha256)",
+                    "The prebuilt spawn shim is included in the package; "
+                            + "no extra download."),
             INSTALL_COMMAND);
 
+    // Both options map to the package's maintainer script: remove deletes the
+    // launcher, the managed freebuff binary and the spawn shim; purge also
+    // deletes the downloaded binary and parser data. Credentials, settings and
+    // projects are never touched.
     private static final List<UninstallOption> UNINSTALL_OPTIONS =
             Collections.unmodifiableList(Arrays.asList(
                     UninstallOption.of(
