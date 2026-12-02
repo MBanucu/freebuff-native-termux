@@ -123,18 +123,32 @@ typedef struct {
 } shim_ucontext_t;
 #define SHIM_RETURN_REG gregs[13] /* REG_RAX */
 #elif defined(__aarch64__)
-/* glibc ucontext_t: ..., sigmask, fault_address, then regs[31]. */
+/* glibc ucontext_t: uc_flags, uc_link, uc_stack, uc_sigmask, then
+ * mcontext_t.  mcontext_t is 16-byte aligned because its 4096-byte reserved
+ * array is, so the kernel inserts 8 bytes after the 128-byte sigmask.  Without
+ * that pad the ENOSYS write lands on fault_address and x0 keeps the syscall's
+ * first argument. */
 typedef struct {
     unsigned long uc_flags;
     void *uc_link;
     shim_stack_t uc_stack;
     unsigned long sigmask[16];
+    unsigned long mcontext_pad;
     unsigned long fault_address;
     unsigned long regs[31];
 } shim_ucontext_t;
 #define SHIM_RETURN_REG regs[0]
 #else
 #error unsupported architecture for the spawn shim
+#endif
+
+/* The return slot must sit exactly where sigreturn reads it. */
+#if defined(__x86_64__)
+_Static_assert(__builtin_offsetof(shim_ucontext_t, gregs[13]) == 144,
+               "x86_64 ucontext frame moved: REG_RAX is not at gregs[13]");
+#elif defined(__aarch64__)
+_Static_assert(__builtin_offsetof(shim_ucontext_t, regs[0]) == 184,
+               "aarch64 ucontext frame moved: x0 is not at offset 184");
 #endif
 
 #if defined(__x86_64__)
