@@ -5,9 +5,9 @@ name: android
 # compiler: it is what turns "probably builds" into an APK that can be
 # installed on a device.
 #
-# Pull requests run both `build debug apk` and `F-Droid metadata`.  The Termux
-# smoke build needs the self-hosted phone and stays off pull requests; see its
-# comment below.
+# Pull requests run both `build debug apk` and `F-Droid metadata`.  The
+# reproducible release check and the Termux smoke build are release gates and
+# stay off pull requests; see their comments below.
 
 on:
   workflow_dispatch:
@@ -139,6 +139,64 @@ jobs:
           name: freebuff-native-lint
           path: android/app/build/reports/lint-results-debug.*
           if-no-files-found: ignore
+
+  # Two clean builds of the same commit must produce identical bytes.  This is a
+  # release gate, not a review gate, so it runs on pushes and manual dispatch,
+  # not on pull requests.  The unsigned release APK is compared because the debug
+  # APK carries a per-machine debug signature.
+  reproducible:
+    name: reproducible release build
+    needs: metadata
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Same cache as the build job: both must resolve the same dependencies.
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Android SDK
+        run: |
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          manager=$(command -v sdkmanager || echo "$sdk/cmdline-tools/latest/bin/sdkmanager")
+          yes | "$manager" --licenses >/dev/null 2>&1 || true
+          "$manager" "platforms;android-35" "build-tools;36.0.0" "platform-tools" >/dev/null
+          echo "sdk=$sdk" >>"$GITHUB_ENV"
+
+      - name: Build twice and compare
+        working-directory: android
+        run: |
+          set -euo pipefail
+          build() {
+            log="$RUNNER_TEMP/assemble-release-$2.log"
+            for attempt in 1 2 3 4; do
+              if ./gradlew --no-daemon --no-build-cache --rerun-tasks clean assembleRelease > "$log" 2>&1; then
+                tail -3 "$log"
+                break
+              fi
+              echo "::warning::assembleRelease attempt $attempt failed"
+              grep -E 'error:|429|Could not (resolve|find)|FAILURE|What went wrong' "$log" | head -15 || true
+              [ "$attempt" -lt 4 ] || { echo "::error::release build failed after 4 attempts"; exit 1; }
+              sleep $((attempt * 25))
+            done
+            apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
+            cp "$apk" "$1"
+            sha256sum "$1"
+          }
+          build "$RUNNER_TEMP/first.apk" first
+          build "$RUNNER_TEMP/second.apk" second
+          if cmp "$RUNNER_TEMP/first.apk" "$RUNNER_TEMP/second.apk"; then
+            echo "reproducible: both builds are byte-identical"
+          else
+            echo "::error::release build is not reproducible"
+            exit 1
+          fi
+          ls -l "$RUNNER_TEMP/first.apk"
 
   # The Ubuntu job cannot exercise Termux's bionic aapt2 or the on-device Gradle
   # daemon. This job runs the documented one-command path on a self-hosted phone

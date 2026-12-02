@@ -184,6 +184,46 @@ convention; the `SOURCE_DATE_EPOCH` comes from the commit date, so the same
 commit and toolchain give the same bytes. `fdroid apidiff` was not used: it
 compares two release versions, and this is the only 0.1.0 build.
 
+### Reproducible release APK in CI (issue #58)
+
+The runs above predate two app-side switches that make plain `assembleRelease`
+reproducible. `android/app/build.gradle.kts` now sets:
+
+- `dependenciesInfo { includeInApk = false; includeInBundle = false }` — AGP
+  otherwise embeds a dependency metadata blob that carries the absolute build
+  path.
+- `buildFeatures { buildConfig = false }` — AGP otherwise generates
+  `BuildConfig.java` from the build environment, and the app reads none of it.
+
+The `reproducible release build` job in `.github/workflows/android.yml` runs on
+pushes and manual dispatch, not pull requests. It builds
+`./gradlew --no-daemon --no-build-cache --rerun-tasks clean assembleRelease`
+twice, copies the APK after each run, prints both SHA-256 values and compares
+them with `cmp`; a mismatch fails with
+`::error::release build is not reproducible`. Transient Maven Central 429 and
+dependency-resolution failures are retried up to four times with a growing
+sleep. The **unsigned** release APK is compared because the debug APK carries a
+per-machine debug signature, so its bytes cannot match across machines.
+
+Run the same check locally from `android/`:
+
+```bash
+./gradlew --no-daemon --no-build-cache --rerun-tasks clean assembleRelease
+cp app/build/outputs/apk/release/app-release-unsigned.apk /tmp/first.apk
+sha256sum /tmp/first.apk
+
+./gradlew --no-daemon --no-build-cache --rerun-tasks clean assembleRelease
+cp app/build/outputs/apk/release/app-release-unsigned.apk /tmp/second.apk
+sha256sum /tmp/second.apk
+
+cmp /tmp/first.apk /tmp/second.apk &&
+  echo "reproducible: both builds are byte-identical"
+```
+
+This is the app-side half of MBanucu/opencode-termux-setup#70. The hashes in
+the table above were measured before these switches and will not match a build
+of the current tree.
+
 ## What only F-Droid's buildserver can do
 
 `fdroid build` runs on this x86_64 host, not inside F-Droid's Debian VM. What is
