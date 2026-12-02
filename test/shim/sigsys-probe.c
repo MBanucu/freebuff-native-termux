@@ -1,0 +1,83 @@
+/*
+ * Test fixture for shim-test.sh: install a seccomp filter that traps two
+ * syscalls Bun 1.3.x issues directly, then call them.  The shim's SIGSYS
+ * handler must turn both traps into ENOSYS; without it the kernel kills the
+ * process with SIGSYS (159).
+ *
+ * Linux-only: the filter is the same SECCOMP_RET_TRAP policy Android uses for
+ * app processes.  Other hosts report a skip.
+ */
+
+#if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__))
+#include <sys/syscall.h>
+#endif
+
+#if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__)) && \
+    defined(SYS_statx) && defined(SYS_pidfd_open)
+
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#if defined(__x86_64__)
+#define AUDIT_ARCH_NATIVE AUDIT_ARCH_X86_64
+#else
+#define AUDIT_ARCH_NATIVE AUDIT_ARCH_AARCH64
+#endif
+
+int main(void)
+{
+    struct sock_filter filter[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+                 offsetof(struct seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_NATIVE, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+                 offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_statx, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_pidfd_open, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    };
+    struct sock_fprog program = {
+        .len = (unsigned short)(sizeof(filter) / sizeof(filter[0])),
+        .filter = filter,
+    };
+    long rc;
+
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 ||
+        prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) != 0) {
+        perror("seccomp");
+        return 1;
+    }
+
+    errno = 0;
+    rc = syscall(SYS_statx, AT_FDCWD, ".", 0, 0, 0);
+    printf("statx=%ld errno=%d\n", rc, errno);
+
+    errno = 0;
+    rc = syscall(SYS_pidfd_open, getpid(), 0);
+    printf("pidfd_open=%ld errno=%d\n", rc, errno);
+
+    return 0;
+}
+
+#else
+
+#include <stdio.h>
+
+int main(void)
+{
+    puts("SKIP: the seccomp trap probe needs Linux x86_64 or aarch64");
+    return 77;
+}
+
+#endif

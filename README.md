@@ -101,7 +101,13 @@ caches Termux's `ripgrep` and `pcre2` debs and the device installs them with
 `dpkg` before `--download`; `pkg` never runs on this path.  The AVD starts with
 `-qemu -cpu max`, because the Bun standalone executable in freebuff 0.2.38 uses
 AVX2/BMI2 and the emulator's default CPU model exposes only AVX, which made
-`freebuff --version` die with SIGILL.  The step must end with
+`freebuff --version` die with SIGILL.  Android's app seccomp policy traps
+`statx` with `SECCOMP_RET_TRAP`; Bun 1.3.x calls it directly, so the app's
+`freebuff --version` died with SIGSYS (exit 159) while the same command under
+`adb shell` worked.  The job builds `shim/freebuff-spawn-shim.c` on the host,
+installs it before `--download` (the installer keeps a present shim), and the
+shim's `SIGSYS` handler returns `ENOSYS` for `SYS_SECCOMP` traps so Bun's
+fallback path runs.  The step must end with
 `NATIVE INSTALL COMPLETE` *and* `freebuff-native --check` exit 0; only then does
 `native-check.txt` say
 `status=complete` and `reason=freebuff-native --check exited 0`, with the
@@ -287,7 +293,9 @@ maintainer scripts parse.
 
 The shim suite compiles `shim/freebuff-spawn-shim.c` plus a launcher and a fake
 loader, preloads the shim, and checks the argv rewrite, the pass-through for
-ordinary execs, `posix_spawn`, and that children never inherit `LD_PRELOAD`.
+ordinary execs, `posix_spawn`, that children never inherit `LD_PRELOAD`, and
+that a `SECCOMP_RET_TRAP` filter on `statx`/`pidfd_open` is turned into
+`ENOSYS` instead of killing the process.
 
 ## The loader bug, and the shim that fixes it
 
@@ -307,6 +315,16 @@ rewrites exactly that one exec into
 `ld.so --library-path … ~/.config/manicode/freebuff --terminal-command-broker`
 and strips `LD_PRELOAD` from every child, so bionic `sh`, `git` and `rg` still
 run. The wrapper also exports `CODEBUFF_RG_PATH`, which covers code search.
+
+On Android the same shim also bridges the app's seccomp policy. Bun 1.3.x calls
+`statx` (and a few newer syscalls) directly; Android answers those with
+`SECCOMP_RET_TRAP`, which is fatal when the call site blocks `SIGSYS`, so Bun's
+`ENOSYS` fallbacks never run and `freebuff --version` exited 159 from the app
+while succeeding under `adb shell`. The shim installs a handler that writes
+`-ENOSYS` to the syscall return register only for `SYS_SECCOMP`; any other
+`SIGSYS` stays fatal. A host test proves the trap conversion with a
+`SECCOMP_RET_TRAP` filter, and `freebuff 0.2.38 --version` runs through the
+loader under the same filter.
 
 - Shell, git and code search work natively now. Verified by driving the broker
   entry by hand (protocol file `{"ok":true,"exitCode":0}`) and by

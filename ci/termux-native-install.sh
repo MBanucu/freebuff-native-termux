@@ -80,6 +80,26 @@ if [ -d "$CACHE/tools" ]; then
     fi
 fi
 
+# Bun 1.3.x issues statx directly on Android, where the app seccomp policy
+# traps it instead of returning ENOSYS; the released freebuff-native 1.2.1
+# prebuilt shim does not handle that yet.  The e2e builds the workspace shim and
+# installs it before --download, so the installer keeps it (ensure_shim skips a
+# present shim) and the app's RUN_COMMAND check gets the ENOSYS fallback.
+if [ -n "${FREEBUFF_SHIM_PREBUILT:-}" ]; then
+    echo "== install the e2e spawn/SIGSYS shim"
+    if [ ! -s "$FREEBUFF_SHIM_PREBUILT" ]; then
+        echo "NATIVE INSTALL BLOCKED: missing $FREEBUFF_SHIM_PREBUILT"
+        exit 9
+    fi
+    if [ "$(head -c 4 "$FREEBUFF_SHIM_PREBUILT")" != $'\177ELF' ]; then
+        echo "NATIVE INSTALL BLOCKED: $FREEBUFF_SHIM_PREBUILT is not an ELF object"
+        exit 9
+    fi
+    mkdir -p "$HOME/.config/manicode"
+    cp "$FREEBUFF_SHIM_PREBUILT" "$HOME/.config/manicode/freebuff-spawn-shim.so"
+    chmod 700 "$HOME/.config/manicode/freebuff-spawn-shim.so"
+fi
+
 echo "== freebuff-native --download"
 # Two runs burned the whole job budget here. 46300095810 reached the wrapper,
 # where `freebuff --version` failed; 46301698885 stopped at the glibc apt source

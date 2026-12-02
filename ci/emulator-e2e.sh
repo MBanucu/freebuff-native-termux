@@ -505,6 +505,18 @@ require_native_complete() { # install exit status, stage log
         || die "the native install exited 0 without the 'NATIVE INSTALL COMPLETE' marker; see the stage log $logfile"
 }
 
+build_e2e_shim() {
+    local cc=${CC:-cc} out=$OUT/freebuff-spawn-shim.so
+    command -v "$cc" >/dev/null 2>&1 \
+        || die "no C compiler ($cc); the app check needs the spawn/SIGSYS shim"
+    log "building the spawn/SIGSYS shim for the app check"
+    "$cc" -shared -fPIC -nostdlib -nostdinc -O2 -Wall -Wextra \
+        -o "$out.tmp" "$ROOT/shim/freebuff-spawn-shim.c" \
+        || die "could not build the spawn/SIGSYS shim"
+    mv -f "$out.tmp" "$out"
+    [ -s "$out" ] || die "the spawn/SIGSYS shim is empty"
+}
+
 install_native() {
     need timeout "install coreutils"
     need curl
@@ -523,10 +535,13 @@ install_native() {
     [ -s "$deb_path" ] \
         || die "missing $deb_path; run ci/native-preseed.sh materialize"
 
+    build_e2e_shim
     push_termux_cache "$PRESEED_DIR"
     push_termux_file "$ROOT/ci/termux-native-install.sh" \
         "$TERMUX_HOME/ci-termux-native-install.sh"
     push_termux_file "$deb_path" "$TERMUX_HOME/freebuff-native.deb"
+    push_termux_file "$OUT/freebuff-spawn-shim.so" \
+        "$TERMUX_HOME/freebuff-spawn-shim.so"
 
     local remote_cache=$TERMUX_PREFIX/tmp/freebuff-native
     local -a remote=(adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE"
@@ -537,6 +552,7 @@ install_native() {
         "FREEBUFF_GLIBC_METHOD=dpkg"
         "FREEBUFF_RELEASE_METADATA_FILE=$remote_cache/freebuff-latest.json"
         "FREEBUFF_RELEASE_CACHE_ONLY=1"
+        "FREEBUFF_SHIM_PREBUILT=$TERMUX_HOME/freebuff-spawn-shim.so"
         "$TERMUX_PREFIX/bin/bash" "$TERMUX_HOME/ci-termux-native-install.sh"
         "$TERMUX_HOME/freebuff-native.deb")
 

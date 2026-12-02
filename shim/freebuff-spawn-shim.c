@@ -35,6 +35,14 @@
  *                            exec path, which is how you confirm that the shim
  *                            is interposing the real freebuff process
  *
+ * It also turns Android's seccomp SIGSYS traps into ENOSYS for the syscalls
+ * Bun 1.3.x still issues directly (statx, pidfd_open, openat2, fchmodat2).
+ * Android's app seccomp policy uses SECCOMP_RET_TRAP for those calls, and a
+ * signal that arrives while a thread blocks SIGSYS is fatal, so Bun's own
+ * errno fallbacks never run.  The handler only changes the syscall return
+ * register; the pristine binary and the fallback paths are untouched.  Bun
+ * 1.4.4 made the same change in its own startup code.
+ *
  * Built freestanding (no libc headers): Termux's compiler ships bionic headers
  * for the Android target, and the glibc-targeted build must not see them.  The
  * few declarations used here are all stable ABI.
@@ -46,6 +54,10 @@ typedef int pid_t;
 
 #define NULL ((void *)0)
 #define ENOSYS 38
+#define SIGSYS 31
+#define SYS_SECCOMP 1
+#define SA_SIGINFO 4
+#define SA_RESTART 0x10000000
 #define O_WRONLY 1
 #define O_CREAT 0100
 #define O_APPEND 02000
@@ -61,6 +73,17 @@ extern int strcmp(const char *, const char *);
 extern int strncmp(const char *, const char *, size_t);
 extern size_t strlen(const char *);
 extern char *strrchr(const char *, int);
+extern void _exit(int) __attribute__((noreturn));
+
+typedef struct { unsigned long __val[16]; } glibc_sigset_t;
+typedef struct {
+    void *handler;
+    glibc_sigset_t mask;
+    int flags;
+    void (*restorer)(void);
+} glibc_sigaction_t;
+typedef int (*sigaction_fn)(int, const glibc_sigaction_t *,
+                            glibc_sigaction_t *);
 
 #define RTLD_NEXT ((void *)-1L)
 
@@ -74,6 +97,69 @@ extern char *strrchr(const char *, int);
 typedef int (*execve_fn)(const char *, char *const[], char *const[]);
 typedef int (*posix_spawn_fn)(pid_t *, const char *, const void *,
                               const void *, char *const[], char *const[]);
+
+typedef struct {
+    void *ss_sp;
+    int ss_flags;
+    unsigned long ss_size;
+} shim_stack_t;
+
+#if defined(__x86_64__)
+/* glibc ucontext_t: uc_flags, uc_link, uc_stack, then gregs[23]. */
+typedef struct {
+    unsigned long uc_flags;
+    void *uc_link;
+    shim_stack_t uc_stack;
+    unsigned long gregs[23];
+} shim_ucontext_t;
+#define SHIM_RETURN_REG gregs[13] /* REG_RAX */
+#elif defined(__aarch64__)
+/* glibc ucontext_t: ..., sigmask, fault_address, then regs[31]. */
+typedef struct {
+    unsigned long uc_flags;
+    void *uc_link;
+    shim_stack_t uc_stack;
+    unsigned long sigmask[16];
+    unsigned long fault_address;
+    unsigned long regs[31];
+} shim_ucontext_t;
+#define SHIM_RETURN_REG regs[0]
+#else
+#error unsupported architecture for the spawn shim
+#endif
+
+/*
+ * SECCOMP_RET_TRAP delivers SIGSYS with SYS_SECCOMP and the instruction
+ * pointer at the syscall.  Put -ENOSYS in the return register and return; the
+ * kernel resumes the caller with the fallback errno.  Any other SIGSYS is not
+ * ours, so keep the default fatal behaviour.
+ */
+static void shim_sigsys(int signo, void *info, void *context)
+{
+    int code = info ? *(int *)((char *)info + 8) : -1;
+    if (signo == SIGSYS && code == SYS_SECCOMP && context) {
+        ((shim_ucontext_t *)context)->SHIM_RETURN_REG =
+            (unsigned long)-ENOSYS;
+        return;
+    }
+    _exit(128 + SIGSYS);
+}
+
+__attribute__((constructor)) static void shim_install_sigsys(void)
+{
+    static sigaction_fn real;
+    glibc_sigaction_t sa;
+    unsigned char *p = (unsigned char *)&sa;
+    size_t i;
+
+    if (!real) real = (sigaction_fn)dlsym(RTLD_NEXT, "sigaction");
+    if (!real) return;
+
+    for (i = 0; i < sizeof(sa); i++) p[i] = 0;
+    sa.handler = (void *)shim_sigsys;
+    sa.flags = SA_SIGINFO | SA_RESTART;
+    (void)real(SIGSYS, &sa, NULL);
+}
 
 static void shim_log(const char *what, const char *detail)
 {

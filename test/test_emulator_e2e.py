@@ -221,6 +221,20 @@ class WrapperPreflightTests(unittest.TestCase):
         self.assertLess(marker, text.index("case $status in", marker))
         self.assertIn('if [ -n "$blocker" ]', text)
 
+    def test_the_e2e_installs_the_workspace_sigsys_shim(self):
+        # Bun 1.3.x calls statx directly; Android's app seccomp policy traps it.
+        # The e2e must build the workspace shim and hand it to the remote
+        # installer before --download, or the app check only sees the older
+        # prebuilt shim from the release deb.
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("shim/freebuff-spawn-shim.c", text)
+        self.assertIn("FREEBUFF_SHIM_PREBUILT", text)
+        remote = (ROOT / "ci" / "termux-native-install.sh").read_text(
+            encoding="utf-8")
+        self.assertIn("FREEBUFF_SHIM_PREBUILT", remote)
+        self.assertLess(remote.index("FREEBUFF_SHIM_PREBUILT"),
+                        remote.index('echo "== freebuff-native --download"'))
+
     def test_a_non_positive_native_timeout_is_refused(self):
         with tempfile.TemporaryDirectory() as directory:
             env = fake_tools(directory)
