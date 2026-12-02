@@ -67,6 +67,11 @@ jobs:
   build:
     name: build debug apk
     runs-on: ubuntu-24.04
+    env:
+      # setup-gradle's Gradle User Home key includes the job id by default.
+      # Both this job and `reproducible` use one cache-key scope so the release
+      # job can restore what the debug build resolved for the same commit.
+      GRADLE_BUILD_ACTION_CACHE_KEY_JOB: android
     steps:
       - uses: actions/checkout@v7
 
@@ -89,8 +94,11 @@ jobs:
           echo "sdk=$sdk" >>"$GITHUB_ENV"
 
       # No version input: setup-gradle uses the committed wrapper, the same
-      # one F-Droid builds with.
+      # one F-Droid builds with.  The shared job context keeps the cache key
+      # aligned with the reproducible release job.
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          workflow-job-context: android
 
       # F-Droid builds with ./gradlew, so CI uses the wrapper too.
       - name: Wrapper
@@ -142,11 +150,14 @@ jobs:
 
   # Two clean builds of the same commit must produce identical bytes.  This is a
   # release gate, not a review gate, so it runs on pushes and manual dispatch,
-  # not on pull requests.  The unsigned release APK is compared because the debug
-  # APK carries a per-machine debug signature.
+  # not on pull requests.  It waits for the debug build so the shared Gradle
+  # User Home cache, including the dependencies resolved for this commit, is
+  # already saved.  That is a cache handoff, not an offline build: a cold cache
+  # still needs the network and the retry loop below.  The unsigned release APK
+  # is compared because the debug APK carries a per-machine debug signature.
   reproducible:
     name: reproducible release build
-    needs: metadata
+    needs: [metadata, build]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     # Maven Central rate-limits shared runners.  Retry individual repository
@@ -154,6 +165,9 @@ jobs:
     # loop covers failures that happen before or between those requests.  No
     # third-party Maven mirror is involved.
     env:
+      # Same cache-key scope as the `build` job, so this job restores the cache
+      # the debug build just wrote for the same commit.
+      GRADLE_BUILD_ACTION_CACHE_KEY_JOB: android
       GRADLE_OPTS: >-
         -Dorg.gradle.internal.repository.max.retries=8
         -Dorg.gradle.internal.repository.initial.backoff=15000
@@ -165,8 +179,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # Same cache as the build job: both must resolve the same dependencies.
+      # Restores the Gradle User Home cache written by the `build` job.  Both
+      # jobs use the same cache-key scope and the same commit.
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          workflow-job-context: android
 
       - name: Android SDK
         run: |

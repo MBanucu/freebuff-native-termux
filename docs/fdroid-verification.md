@@ -196,7 +196,17 @@ reproducible. `android/app/build.gradle.kts` now sets:
   `BuildConfig.java` from the build environment, and the app reads none of it.
 
 The `reproducible release build` job in `.github/workflows/android.yml` runs on
-pushes and manual dispatch, not pull requests. It builds
+pushes and manual dispatch, not pull requests. It waits for `build debug apk`
+(`needs: [metadata, build]`). Both jobs configure
+`gradle/actions/setup-gradle@v6` with the same `workflow-job-context: android`
+and `GRADLE_BUILD_ACTION_CACHE_KEY_JOB: android` cache-key scope, so the release
+job restores the Gradle User Home cache the debug build wrote for the same
+commit, including the dependencies it resolved. When that shared cache is
+writable (the default on main), the release job does not ask Maven Central again
+for the same commit. This is a cache handoff, not an offline build: the first
+cache population and a cache miss still need the network.
+
+The job builds
 `./gradlew --no-daemon --no-build-cache --rerun-tasks clean assembleRelease`
 twice, copies the APK after each run, prints both SHA-256 values and compares
 them with `cmp`; a mismatch fails with
