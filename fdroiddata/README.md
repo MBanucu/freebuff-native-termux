@@ -2,9 +2,10 @@
 
 `io.github.mbanucu.freebuffnative.yml` is the metadata file for
 [fdroiddata](https://gitlab.com/fdroid/fdroiddata), F-Droid's app repository.
-The 0.2.0 metadata is submitted as
-[!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082); the review
-is still open and nothing in this repository has to change for it.
+The 0.3.0 metadata is prepared in this repository. The 0.2.0 submission,
+[!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082), was closed
+by the maintainer under the three-month maintenance policy, so it is not being
+resubmitted.
 
 ## How to submit
 
@@ -45,7 +46,7 @@ through RUN_COMMAND; it then reports the installer's own `--check` output.
 - Build: `gradle`, wrapper 9.9.2, AGP 9.5.2, build-tools 36.0.0, compileSdk 35,
   minSdk 24
 - The APK's direct dependencies are
-  `io.github.mbanucu:termux-setup-framework:0.2.1` (GPL-3.0-or-later), which
+  `io.github.mbanucu:termux-setup-framework:0.3.0` (GPL-3.0-or-later), which
   brings the Termux integration modules
   `io.github.mbanucu:termux-run-command:0.1.0` and
   `io.github.mbanucu:termux-result:0.1.0` (MIT) transitively, and
@@ -66,13 +67,18 @@ this.
 
 ## State
 
-The 0.2.0 recipe is submitted as
-[!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082). It is open
-on `add-io-github-mbanucu-freebuffnative`, head `eb3607f8`, and its pipeline
-[`3140809667`](https://gitlab.com/fdroid/fdroiddata/-/pipelines/3140809667) is
-green. The `Builds` entry points at `android-v0.2.0`, which dereferences to
-`35666ef91f2dac2f65ab259ca0fabb4fd87dbf44`; the tag's `android` and `test` runs
-are green. The F-Droid review is still open and the merge request is not merged.
+The 0.3.0 recipe is prepared here. Its `Builds` entry names the full hash of
+the release-preparation commit; after the pull request is squashed, a follow-up
+repoints it at the squashed `main` commit.
+
+The 0.2.0 recipe was submitted as
+[!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) on
+`add-io-github-mbanucu-freebuffnative`, head `eb3607f8`, and its pipeline
+[`3140809667`](https://gitlab.com/fdroid/fdroiddata/-/pipelines/3140809667) was
+green. The maintainer closed it under the three-month maintenance policy, so it
+is not being resubmitted. The 0.2.0 `Builds` entry points at `android-v0.2.0`,
+which dereferences to `35666ef91f2dac2f65ab259ca0fabb4fd87dbf44`; the tag's
+`android` and `test` runs are green.
 
 The first merge request,
 [!58019](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58019), passed its
@@ -81,13 +87,12 @@ pipeline (`git redirect`, `checkupdates`, `fdroid lint`, `fdroid rewritemeta`,
 `check apk`) but was closed on 2026-11-19 without merging. It is the closed
 predecessor, not the current submission.
 
-Before the 0.2.0 submission, the app's toolchain was checked against a local
-`fdroid build`: AGP 9.5.2, Gradle 9.9.2 and Build Tools 36.0.0 built
-reproducibly from a clean SDK. That measurement predates the `0.1.0` Termux
-integration modules added from Maven Central, so it does not cover the APK bytes
-of the current tree; the 0.2.0 submission pipeline builds that tree. See
-[../docs/fdroid-verification.md](../docs/fdroid-verification.md). The F-Droid
-review is still open.
+The app's toolchain was checked against a local `fdroid build` before the Maven
+Central dependencies were added: AGP 9.5.2, Gradle 9.9.2 and Build Tools 36.0.0
+built reproducibly from a clean SDK. That measurement predates the `0.1.0`
+Termux integration modules, so it does not cover the APK bytes of the current
+0.3.0 tree; the 0.2.0 submission pipeline built that earlier tree. See
+[../docs/fdroid-verification.md](../docs/fdroid-verification.md).
 
 ## What fdroiddata's CI insists on
 
@@ -114,7 +119,7 @@ glab api -X POST /projects/fdroid%2Ffdroiddata/merge_requests/<iid>/pipelines
 
 ## After it is merged
 
-- `fdroid build io.github.mbanucu.freebuffnative:2` reproduces the build locally.
+- `fdroid build io.github.mbanucu.freebuffnative:3` reproduces the build locally.
 - Bump `Builds`, `CurrentVersion` and `CurrentVersionCode` in the YAML together
   with the next `android-v*` tag, and replace `Builds.commit` with that tag's
   commit hash; that is the whole update.
@@ -124,8 +129,10 @@ glab api -X POST /projects/fdroid%2Ffdroiddata/merge_requests/<iid>/pipelines
 - `versionName`/`versionCode` in `android/gradle/libs.versions.toml` must match
   the `Builds` entry, and the fastlane changelog file must exist for that
   versionCode.
-- The tag must exist on GitHub and point at a commit that builds. `android-v0.2.0`
-  is that tag; check `git ls-remote --tags` before submitting.
+- The tag must exist on GitHub and point at a commit that builds. The 0.2.0
+  release used `android-v0.2.0`; `android-v0.3.0` is the tag the maintainer
+  creates for the prepared 0.3.0 entry. Check `git ls-remote --tags` before
+  submitting.
 - `Builds.commit` must be that tag's full 40-character commit hash, not the tag
   name: fdroiddata records the tree it reviewed, and a tag can move afterwards.
   `bash test/android-test.sh` rejects a tag there.
