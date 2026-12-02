@@ -48,6 +48,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -92,6 +93,11 @@ INSTRUMENT_TIMEOUT = 600.0
 # Evidence commands run after an install already timed out.  Each one is short
 # so a wedged adbd cannot add another install-sized wait to the failure.
 CAPTURE_TIMEOUT = 30.0
+# A still screen can seed a recording with a frame a cold encoder drops, and
+# then never produces another.  The helper nudges the screen once at this point
+# of the client's own 20 s base wait; 5 s leaves the codec warm and the wait
+# with plenty of room to observe the new frame.
+RECORD_BASE_NUDGE_S = 5.0
 
 PLAY_PROTECT_PACKAGE = "com.android.vending"
 PLAY_PROTECT_PROMPT = "Send app for a security check?"
@@ -437,13 +443,39 @@ def parse_diagnostics(text):
 
 
 def start_recording(device, run_dir, apk, version, sha256):
-    """Install the pinned screenstream APK and start one recording."""
+    """Install the pinned screenstream APK and start one recording.
+
+    A still screen can leave the recorder without a base: screenstream seeds
+    the encoder once, a cold encoder may drop that frame, and an unchanged
+    screen never sends another.  While the client waits, one volume-key nudge
+    is sent after RECORD_BASE_NUDGE_S so SystemUI draws a changed frame.  It
+    shows the transient volume panel and leaves the disposable emulator's
+    media volume one step higher.
+    """
     try:
         from screenstream_client.run import Run
     except ImportError as error:
         raise RuntimeError(
             "screenstream-client is not installed; run `pip install "
             "screenstream-client==%s` (import failed: %s)" % (version, error))
+
+    class NudgedRun(Run):
+        """Move the picture if `record` is waiting for its first frame."""
+
+        def record_start(self):
+            nudge = threading.Timer(RECORD_BASE_NUDGE_S, self._show_a_frame)
+            nudge.daemon = True
+            nudge.start()
+            try:
+                return super().record_start()
+            finally:
+                nudge.cancel()
+
+        def _show_a_frame(self):
+            try:
+                device.shell("input keyevent KEYCODE_VOLUME_UP")
+            except Exception as error:  # a nudge must not mask the real error
+                say("  recording nudge failed: %s" % error)
 
     if not apk.is_file():
         raise RuntimeError(
@@ -453,8 +485,8 @@ def start_recording(device, run_dir, apk, version, sha256):
 
     run_dir.mkdir(parents=True, exist_ok=True)
     say("  screenstream %s recording %s" % (version, run_dir))
-    run = Run(out=run_dir, serial=device.serial, apk=apk, version=version,
-              sha256=sha256, record=True, ui_record=True)
+    run = NudgedRun(out=run_dir, serial=device.serial, apk=apk, version=version,
+                    sha256=sha256, record=True, ui_record=True)
     run.start()
     return run
 
