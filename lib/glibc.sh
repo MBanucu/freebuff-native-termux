@@ -184,11 +184,21 @@ fetch_glibc_index() {
 }
 
 packages_to_tsv() { # Packages -> pkg \t version \t filename \t sha256 \t deps
+    local file=$1
     local line pkg='' ver='' fn='' sha='' deps=''
     emit() {
-        if [[ -n $pkg ]]; then
-            printf '%s\t%s\t%s\t%s\t%s\n' "$pkg" "$ver" "$fn" "$sha" "$deps"
+        local -a missing=()
+        if [[ -z $pkg ]]; then return 0; fi
+        # The index is the only source for the download path and the checksum.
+        # A stanza missing any of these would otherwise reach dpkg as an empty
+        # version, a skipped package, or an unverified file; fail here instead.
+        [[ -n $ver ]] || missing+=(Version)
+        [[ -n $fn ]] || missing+=(Filename)
+        [[ -n $sha ]] || missing+=(SHA256)
+        if ((${#missing[@]})); then
+            die "malformed package stanza in $file: package '$pkg' has no ${missing[*]}"
         fi
+        printf '%s\t%s\t%s\t%s\t%s\n' "$pkg" "$ver" "$fn" "$sha" "$deps"
     }
     while IFS= read -r line || [[ -n $line ]]; do
         if [[ -z $line ]]; then
@@ -219,13 +229,21 @@ resolve_package_closure() {
     local -A sha_of=()
     local -A deps_of=()
     local -A seen=()
-    local pkg ver fn sha deps
+    local pkg ver fn sha deps root
     while IFS=$'\t' read -r pkg ver fn sha deps; do
         ver_of[$pkg]=$ver
         fn_of[$pkg]=$fn
         sha_of[$pkg]=$sha
         deps_of[$pkg]=$deps
     done <"$tsv"
+
+    # A missing root must not turn into a silent empty closure: the caller would
+    # then install nothing and still report success.
+    for root in "$@"; do
+        if [[ -z ${ver_of[$root]:-} || -z ${fn_of[$root]:-} || -z ${sha_of[$root]:-} ]]; then
+            die "package $root is missing or incomplete in the $PKGARCH index; refusing an incomplete closure"
+        fi
+    done
 
     local -a queue=("$@")
     local -a alts=()
