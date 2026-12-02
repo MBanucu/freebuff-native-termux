@@ -10,6 +10,8 @@ The three cases are the ones in issue #36: a blocked install fails within its
 bound and leaves screen.png/ui.xml/window.txt, a Play Protect dump gets the
 "Don't send" tap by its text and exactly one install retry, and a normal run
 still installs both APKs once and records the screenstream run as before.
+The recording nudge cases run in-process against a synthetic screenstream
+client, with a short patched RECORD_BASE_NUDGE_S.
 """
 
 import importlib.util
@@ -19,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -362,6 +365,106 @@ def load_module():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+class RecordingNudgeTests(unittest.TestCase):
+    """The base wait gets one benign key event, and only while it waits."""
+
+    KEY = "input keyevent KEYCODE_VOLUME_UP"
+
+    def invoke(self, record_start):
+        """Run start_recording against a synthetic client and fake device.
+
+        `record_start(run, device_error)` replaces the client's own method, so
+        a case can sleep, return a base or raise the client's DeviceError.
+        """
+        module = load_module()
+        shells = []
+
+        class Device:
+            serial = "FAKE123"
+
+            def shell(self, command):
+                shells.append(command)
+                return ""
+
+        class DeviceError(RuntimeError):
+            pass
+
+        class Run:
+            def __init__(self, **_kwargs):
+                pass
+
+            def start(self):
+                self.record_start()
+
+            def record_start(self):
+                return record_start(self, DeviceError)
+
+        fake_run = types.ModuleType("screenstream_client.run")
+        fake_run.Run = Run
+        package = types.ModuleType("screenstream_client")
+        package.__path__ = []
+
+        with tempfile.TemporaryDirectory() as directory:
+            apk = Path(directory) / "screenstream-0.6.2.apk"
+            apk.write_bytes(b"apk\n")
+            run_dir = Path(directory) / "run"
+            with mock.patch.dict(sys.modules, {
+                    "screenstream_client": package,
+                    "screenstream_client.run": fake_run,
+            }), mock.patch.object(module, "RECORD_BASE_NUDGE_S", 0.05):
+                try:
+                    result = module.start_recording(
+                        Device(), run_dir, apk, "0.6.2", "sha")
+                except Exception as error:
+                    result = error
+        return result, shells, DeviceError
+
+    def test_a_still_screen_is_nudged_once_while_the_base_is_missing(self):
+        def record_start(_run, _device_error):
+            time.sleep(0.3)
+            return 1000000000
+
+        result, shells, _device_error = self.invoke(record_start)
+
+        self.assertNotIsInstance(result, Exception)
+        self.assertEqual([self.KEY], shells)
+
+    def test_a_missing_base_keeps_the_clients_original_error(self):
+        status = ("state=streaming\n"
+                  "recording=/storage/emulated/0/Android/data/"
+                  "io.github.mbanucu.screenstream.app/files/recordings/"
+                  "screen-20261202-024030.mp4\n"
+                  "recorded_frames=0\n"
+                  "recording_from_ns=-\n"
+                  "recording_from_ns_state=unknown")
+        message = ("the recording has no recording_from_ns within 20.0 s: "
+                   + status)
+
+        def record_start(_run, device_error):
+            time.sleep(0.3)
+            raise device_error(message)
+
+        result, shells, device_error = self.invoke(record_start)
+
+        self.assertIsInstance(result, device_error)
+        self.assertEqual(message, str(result))
+        self.assertIn("state=streaming", str(result))
+        self.assertIn("recording_from_ns=-", str(result))
+        self.assertEqual([self.KEY], shells)
+
+    def test_an_immediate_base_is_not_nudged(self):
+        def record_start(_run, _device_error):
+            return 1000000000
+
+        result, shells, _device_error = self.invoke(record_start)
+        # Stay past the patched 0.05 s nudge: a timer that was not cancelled
+        # would have sent the key event by now.
+        time.sleep(0.15)
+
+        self.assertNotIsInstance(result, Exception)
+        self.assertEqual([], shells)
 
 
 if __name__ == "__main__":
