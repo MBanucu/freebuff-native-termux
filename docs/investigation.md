@@ -86,8 +86,8 @@ here), resolve and install manually:
 
 ```bash
 # 1. fetch and decompress the index for the glibc dist
-curl -sO https://packages-cf.termux.dev/apt/termux-glibc/dists/glibc/stable/binary-aarch64/Packages.xz
-xz -d Packages.xz
+curl -sO https://packages-cf.termux.dev/apt/termux-glibc/dists/glibc/stable/binary-aarch64/Packages.gz
+gzip -dc Packages.gz >Packages
 
 # 2. resolve glibc-runner + glibc and, recursively, everything in their Depends
 #    (41 packages / 72.1 MB in this run), then download each .deb and install:
