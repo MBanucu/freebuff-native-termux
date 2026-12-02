@@ -141,12 +141,15 @@ expect_contains "$(cat "$tracelog" 2>/dev/null || true)" 'rewrote broker' \
     'the trace run still logs the broker decision'
 
 begin 'seccomp SIGSYS traps are returned as ENOSYS'
-out=$(LD_PRELOAD="$SHIM" "$WORK/sigsys-probe" 2>&1)
+seccomp_log=$WORK/seccomp.log
+out=$(LD_PRELOAD="$SHIM" FREEBUFF_SHIM_LOG="$seccomp_log" "$WORK/sigsys-probe" 2>&1)
 status=$?
 if [[ $status == 77 ]]; then
     printf 'SKIP: %s\n' "$out"
 else
     expect_status 0 "$status" 'the probe survives the traps'
+    printf 'DEBUG probe output: %s\n' "$out"
+    printf 'DEBUG shim log: %s\n' "$(cat "$seccomp_log" 2>/dev/null || true)"
     expect_contains "$out" 'statx=-1 errno=38' 'statx falls back with ENOSYS'
     expect_contains "$out" 'pidfd_open=-1 errno=38' 'pidfd_open falls back with ENOSYS'
 fi
@@ -157,6 +160,7 @@ status=$?
 if [[ $status == 77 ]]; then
     printf 'SKIP: %s\n' "$out"
 else
+    printf 'DEBUG override output: %s\n' "$out"
     expect_status 0 "$status" 'the override probe survives both traps'
     expect_contains "$out" 'statx=-1 errno=38' 'the reinstalled handler still returns ENOSYS'
     expect_contains "$out" 'pidfd_open=-1 errno=38' 'the second trap is not fatal'
