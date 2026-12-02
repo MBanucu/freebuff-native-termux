@@ -241,7 +241,7 @@ root is <https://mbanucu.github.io/freebuff-native-termux/>.
 ### Install from the `.deb`
 
 Prebuilt packages for aarch64 and x86_64 are attached to the
-[latest release](https://github.com/MBanucu/freebuff-native-termux/releases/latest)
+[native releases](https://github.com/MBanucu/freebuff-native-termux/releases?q=v)
 and served by the APT repository above. To build one locally:
 
 ```bash

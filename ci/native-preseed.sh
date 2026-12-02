@@ -13,7 +13,7 @@
 #   tools/                      ripgrep + pcre2, SHA-256 checked against that index
 #   freebuff-latest.json        the npm metadata (version and archive checksum)
 #   freebuff-linux-x64.tar.gz   the verified freebuff archive
-#   freebuff-native.deb          the latest release .deb, digest checked
+#   freebuff-native.deb          the newest native release .deb, digest checked
 #   .complete                   the manifest that makes the entry reusable
 #
 # The cache key covers both index hashes, the freebuff version and the
@@ -74,7 +74,7 @@ Usage: bash ci/native-preseed.sh key [options]
   --state-file FILE   write cache=hit|miss and the resolved inputs there
   -h, --help          print this help
 
-`key` downloads the small indexes/metadata/release JSON and prints the
+`key` downloads the small indexes/metadata/release list JSON and prints the
 actions/cache key.  `materialize` verifies the restored directory; only a miss or
 a corrupt or partial entry downloads the ~135 MB payloads.
 EOF
@@ -223,40 +223,29 @@ compute_key() {
 }
 
 fetch_native_release() {
-    local api=${FREEBUFF_NATIVE_RELEASE_API:-https://api.github.com/repos/MBanucu/freebuff-native-termux/releases/latest}
+    local api=${FREEBUFF_NATIVE_RELEASE_API:-https://api.github.com/repos/MBanucu/freebuff-native-termux/releases?per_page=100}
     local json=$SCRATCH_DIR/native-release.json
     local -a headers=(-H 'Accept: application/vnd.github+json')
     if [[ -n ${GITHUB_TOKEN:-} ]]; then
         headers+=(-H "Authorization: Bearer $GITHUB_TOKEN")
     fi
-    act "resolving the latest freebuff-native release"
+    act "resolving the newest freebuff-native release"
     rm -f "$json.part"
     if ! curl -fsSL --retry 3 --connect-timeout 20 "${headers[@]}" \
             "$api" -o "$json.part"; then
         rm -f "$json.part"
-        die "cannot read the freebuff-native release API: $api"
+        die "cannot read the freebuff-native releases API: $api"
     fi
     mv -f "$json.part" "$json"
 
-    NATIVE_RELEASE_VERSION=$(python3 - "$json" <<'PY'
-import json
-import sys
-
-with open(sys.argv[1], encoding="utf-8") as handle:
-    release = json.load(handle)
-version = release.get("tag_name") if isinstance(release, dict) else None
-if not isinstance(version, str) or not version:
-    raise SystemExit("the release JSON has no tag_name")
-print(version)
-PY
-    ) || die "the freebuff-native release JSON has no tag_name"
+    local line
+    line=$(python3 "$ROOT/ci/emulator_probe.py" native-release --json "$json" --arch "$ARCH") ||
+        die "the newest native release has no usable $ARCH .deb"
+    IFS=$'\t' read -r NATIVE_RELEASE_VERSION NATIVE_DEB_NAME NATIVE_DEB_URL NATIVE_DEB_SHA256 <<<"$line"
     [[ $NATIVE_RELEASE_VERSION =~ ^[A-Za-z0-9._-]+$ ]] ||
         die "the freebuff-native release tag '$NATIVE_RELEASE_VERSION' cannot be used in a cache key"
-
-    local line
-    line=$(python3 "$ROOT/ci/emulator_probe.py" release --json "$json" --arch "$ARCH") ||
-        die "the latest release has no usable $ARCH .deb"
-    IFS=$'\t' read -r NATIVE_DEB_NAME NATIVE_DEB_URL NATIVE_DEB_SHA256 <<<"$line"
+    [[ -n $NATIVE_DEB_NAME && -n $NATIVE_DEB_URL && -n $NATIVE_DEB_SHA256 ]] ||
+        die "the newest native release has no usable $ARCH .deb"
 }
 
 write_expected() {
@@ -278,7 +267,7 @@ write_expected() {
 }
 
 # Resolve the small inputs: the npm metadata, both published indexes, and the
-# latest freebuff-native release.  The indexes and metadata stay in the scratch
+# newest freebuff-native release.  The indexes and metadata stay in the scratch
 # directory so materialize can reuse them after the cache restore.
 resolve_expected() {
     mkdir -p "$SCRATCH_DIR"

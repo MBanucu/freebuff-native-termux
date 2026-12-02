@@ -145,6 +145,59 @@ class ProbeTests(unittest.TestCase):
             probe.deb_asset(release)
         self.assertIn("more than one", str(caught.exception))
 
+    def tagged_release(self, tag="v1.2.1", draft=False, prerelease=False):
+        release = self.release()
+        release.update({
+            "tag_name": tag,
+            "draft": draft,
+            "prerelease": prerelease,
+        })
+        return release
+
+    def app_release(self, tag="android-v0.3.0"):
+        return {
+            "tag_name": tag,
+            "draft": False,
+            "prerelease": False,
+            "assets": [{
+                "name": "freebuff-native-0.3.0.apk",
+                "browser_download_url": "https://example.invalid/app.apk",
+                "digest": "sha256:" + "d" * 64,
+            }],
+        }
+
+    def test_a_newer_app_release_is_skipped_for_the_native_release(self):
+        tag, name, url, sha256 = probe.native_release(
+            [self.app_release(), self.tagged_release()])
+        self.assertEqual("v1.2.1", tag)
+        self.assertEqual("freebuff-native_1.1.0_x86_64.deb", name)
+        self.assertEqual("https://example.invalid/x86.deb", url)
+        self.assertEqual("a" * 64, sha256)
+
+    def test_draft_and_prerelease_native_tags_are_skipped(self):
+        tag, _, _, _ = probe.native_release([
+            self.tagged_release("v9.0.0", draft=True),
+            self.tagged_release("v8.0.0", prerelease=True),
+            self.tagged_release(),
+        ])
+        self.assertEqual("v1.2.1", tag)
+
+    def test_a_single_release_object_is_accepted(self):
+        tag, _, _, _ = probe.native_release(self.tagged_release())
+        self.assertEqual("v1.2.1", tag)
+
+    def test_a_native_release_without_a_verified_deb_is_skipped(self):
+        broken = self.tagged_release("v1.3.0")
+        broken["assets"][1]["digest"] = ""
+        tag, _, _, _ = probe.native_release([broken, self.tagged_release()])
+        self.assertEqual("v1.2.1", tag)
+
+    def test_no_usable_native_release_fails_closed(self):
+        with self.assertRaises(probe.ProbeError) as caught:
+            probe.native_release([self.app_release()])
+        self.assertIn("no native release has a usable x86_64 .deb",
+                      str(caught.exception))
+
     def test_the_release_cli_prints_a_tab_separated_line(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "release.json"
@@ -155,6 +208,22 @@ class ProbeTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=30)
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertEqual(3, len(done.stdout.strip().split("\t")))
+
+    def test_the_native_release_cli_prints_tag_name_url_and_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "releases.json"
+            path.write_text(json.dumps([self.app_release(),
+                                        self.tagged_release()]),
+                            encoding="utf-8")
+            done = subprocess.run(
+                [sys.executable, str(PROBE), "native-release", "--json",
+                 str(path), "--arch", "x86_64"],
+                capture_output=True, text=True, timeout=30)
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertEqual(
+            ["v1.2.1", "freebuff-native_1.1.0_x86_64.deb",
+             "https://example.invalid/x86.deb", "a" * 64],
+            done.stdout.strip().split("\t"))
 
     def test_the_emulator_cli_reads_stdin(self):
         done = subprocess.run(
@@ -738,15 +807,35 @@ class NativePreseedTests(unittest.TestCase):
         native_path = http / "native" / "freebuff-native_1.2.1_x86_64.deb"
         native_path.parent.mkdir(parents=True)
         native_path.write_bytes(native_deb)
-        release = {
+        app_path = http / "native" / "freebuff-native-0.3.0.apk"
+        app_path.write_bytes(b"the android app package\n")
+        # The app release is newer than the native package, as android-v0.3.0
+        # is on the real repository; the list must not make it the preseed
+        # source.
+        app_release = {
+            "tag_name": "android-v0.3.0",
+            "name": "freebuff-native 0.3.0",
+            "draft": False,
+            "prerelease": False,
+            "assets": [{
+                "name": app_path.name,
+                "browser_download_url": app_path.as_uri(),
+                "digest": "sha256:" + self.sha(app_path.read_bytes()),
+            }],
+        }
+        native_release = {
             "tag_name": self.NATIVE_VERSION,
+            "name": "freebuff-native 1.2.1",
+            "draft": False,
+            "prerelease": False,
             "assets": [{
                 "name": native_path.name,
                 "browser_download_url": native_path.as_uri(),
                 "digest": "sha256:" + self.sha(native_deb),
             }],
         }
-        (http / "release.json").write_text(json.dumps(release), encoding="utf-8")
+        (http / "releases.json").write_text(
+            json.dumps([app_release, native_release]), encoding="utf-8")
 
         env = os.environ.copy()
         env.update({
@@ -754,7 +843,7 @@ class NativePreseedTests(unittest.TestCase):
             "FREEBUFF_RELEASE_BASE": (http / "releases").as_uri(),
             "FREEBUFF_GLIBC_REPO": (http / "glibc").as_uri(),
             "FREEBUFF_TERMUX_REPO": (http / "termux").as_uri(),
-            "FREEBUFF_NATIVE_RELEASE_API": (http / "release.json").as_uri(),
+            "FREEBUFF_NATIVE_RELEASE_API": (http / "releases.json").as_uri(),
             "FREEBUFF_GLIBC_MIN_PACKAGES": "1",
             "FREEBUFF_TERMUX_MIN_PACKAGES": "1",
             "RUNNER_OS": "TestOS",
@@ -790,6 +879,19 @@ class NativePreseedTests(unittest.TestCase):
             self.assertIn(needle, key)
         self.assertTrue(key.endswith("-v1"))
         self.assertNotIn("/", key)
+
+    def test_the_key_selects_the_native_release_not_the_newer_app_release(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env, _, _, _ = self.fixture(root)
+            scratch = root / "scratch"
+            key = self.key(env, scratch)
+            expected = (scratch / "expected.env").read_text(encoding="utf-8")
+        self.assertIn(self.NATIVE_VERSION, key)
+        self.assertNotIn("android-v0.3.0", key)
+        self.assertIn("NATIVE_RELEASE_VERSION=v1.2.1", expected)
+        self.assertIn("NATIVE_DEB_NAME=freebuff-native_1.2.1_x86_64.deb",
+                      expected)
 
     def test_a_miss_materializes_and_a_hit_reuses_the_cache(self):
         with tempfile.TemporaryDirectory() as directory:
