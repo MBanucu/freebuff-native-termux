@@ -26,6 +26,14 @@ download_target() {
     esac
 }
 
+# The package architecture init_paths derives from the same machine name.
+host_pkgarch() {
+    case $(uname -m) in
+        aarch64|arm64) printf 'aarch64\n' ;;
+        x86_64|amd64)  printf 'x86_64\n' ;;
+    esac
+}
+
 # A fake release server: one tarball with the two files the real archive holds,
 # and npm-shaped metadata naming its sha256.  install_fake_curl (below) maps the
 # installer's URLs onto this directory, so no network is involved.
@@ -145,6 +153,11 @@ run_installer() { # args... against the current fake prefix
         TMPDIR="$FAKE/tmp" TERM=dumb \
         FREEBUFF_METADATA_URL="${FREEBUFF_METADATA_URL:-https://fake.test/freebuff/latest}" \
         FREEBUFF_RELEASE_BASE="${FREEBUFF_RELEASE_BASE:-https://fake.test/releases}" \
+        FREEBUFF_GLIBC_METHOD="${FREEBUFF_GLIBC_METHOD:-}" \
+        FREEBUFF_GLIBC_APT_TIMEOUT="${FREEBUFF_GLIBC_APT_TIMEOUT:-}" \
+        FREEBUFF_GLIBC_REPO="${FREEBUFF_GLIBC_REPO:-}" \
+        FREEBUFF_GLIBC_INDEX_FORMAT="${FREEBUFF_GLIBC_INDEX_FORMAT:-}" \
+        FREEBUFF_GLIBC_MIN_PACKAGES="${FREEBUFF_GLIBC_MIN_PACKAGES:-}" \
         FAKE_HTTP="${FAKE_HTTP:-}" \
         bash "$SCRIPT" "$@"
 }

@@ -49,13 +49,23 @@ expect_status 1 $? 'does not resolve the unused alternative'
 expect_eq 'runner-sha' "$(grep '^glibc-runner' "$WORK/tsv" | cut -f4)" \
     'the TSV carries the index SHA256'
 
+begin 'the apt budget is bounded and positive'
+out=$(helper 'PKGARCH=x86_64; FREEBUFF_GLIBC_APT_TIMEOUT=0; glibc_apt_timeout' 2>&1)
+expect_status 1 $? 'zero is rejected (GNU timeout treats it as unbounded)'
+expect_contains "$out" 'positive seconds' 'the rejection explains the budget'
+expect_eq 45 "$(helper 'PKGARCH=x86_64; FREEBUFF_GLIBC_APT_TIMEOUT=; glibc_apt_timeout')" \
+    'x86_64 gets the short default'
+expect_eq 180 "$(helper 'PKGARCH=aarch64; FREEBUFF_GLIBC_APT_TIMEOUT=; glibc_apt_timeout')" \
+    'aarch64 keeps the longer default'
+
 # A one-package fixture whose Filename is served by the fake curl.  Tests that
 # need a different hash pass one in; the fixture itself is gzip-compressed.
-write_glibc_index() { # path sha
+write_glibc_index() { # path sha [arch]
+    local arch=${3:-aarch64}
     cat >"$1" <<PKG
 Package: glibc-runner
 Version: 2.0-3
-Filename: pool/stable/g/glibc-runner/glibc-runner_2.0-3_aarch64.deb
+Filename: pool/stable/g/glibc-runner/glibc-runner_2.0-3_${arch}.deb
 SHA256: $2
 PKG
 }
@@ -199,3 +209,226 @@ out=$(run_dpkg_install "$CACHE_HTTP" "$WORK/cache-good" 1)
 expect_status 0 $? 'the second run exits 0'
 [[ ! -s $CACHE_HTTP/requests.log ]]
 expect_status 0 $? 'a valid cached index and deb are not re-downloaded'
+
+# A one-package HTTP fixture for the full installer: gzipped index plus the deb
+# its SHA256 names.
+make_glibc_http() { # http arch
+    local http=$1 arch=$2 deb sum
+    rm -rf "$http"
+    mkdir -p "$http"
+    deb=glibc-runner_2.0-3_${arch}.deb
+    printf 'published package payload\n' >"$http/$deb"
+    sum=$(helper 'sha256_of_file "$2"' "$http/$deb")
+    write_glibc_index "$WORK/Packages.$arch" "$sum" "$arch"
+    gzip -c "$WORK/Packages.$arch" >"$http/Packages.gz"
+}
+
+# A pkg that acts like a successful apt: it writes the source for glibc-repo and
+# restores the saved glibc tree for glibc-runner.
+install_fake_pkg_success() { # prefix tree
+    local prefix=$1 tree=$2
+    cat >"$prefix/bin/pkg" <<PKG
+#!/bin/sh
+printf '%s\n' "\$*" >>"$prefix/pkg-invocations.log"
+case "\$*" in
+    *"install -y glibc-repo"*)
+        mkdir -p "$prefix/etc/apt/sources.list.d"
+        printf 'deb https://fake.test/glibc/ glibc stable\n' >"$prefix/etc/apt/sources.list.d/glibc.list"
+        ;;
+    *"install -y glibc-runner"*)
+        rm -rf "$prefix/glibc"
+        mv "$tree" "$prefix/glibc"
+        ;;
+esac
+exit 0
+PKG
+    chmod +x "$prefix/bin/pkg"
+}
+
+# A dpkg that records its arguments and restores the saved tree on -i, so the
+# installer's glibc_is_installed check sees a completed install.
+install_fake_dpkg_glibc() { # prefix tree
+    local prefix=$1 tree=$2
+    cat >"$prefix/bin/dpkg" <<DPKG
+#!/bin/sh
+printf '%s\n' "\$*" >>"$prefix/dpkg-invocations.log"
+if [ "\${1:-}" = -i ]; then
+    rm -rf "$prefix/glibc"
+    mv "$tree" "$prefix/glibc"
+fi
+exit 0
+DPKG
+    chmod +x "$prefix/bin/dpkg"
+}
+
+begin 'auto bounds a hung pkg and falls back to dpkg'
+new_fake_termux glibc-auto-timeout
+GLIBC_ARCH=$(host_pkgarch)
+GLIBC_TREE=$WORK/glibc-tree
+GLIBC_CACHE=$FAKE/tmp/freebuff-native
+rm -rf "$GLIBC_TREE"
+mv "$PREFIX_DIR/glibc" "$GLIBC_TREE"
+GLIBC_HTTP=$WORK/glibc-auto-timeout-http
+make_glibc_http "$GLIBC_HTTP" "$GLIBC_ARCH"
+export FAKE_HTTP=$GLIBC_HTTP
+install_fake_curl
+cat >"$PREFIX_DIR/bin/pkg" <<PKG
+#!/bin/sh
+printf '%s\n' "\$*" >>"$PREFIX_DIR/pkg-invocations.log"
+sleep 5
+PKG
+chmod +x "$PREFIX_DIR/bin/pkg"
+install_fake_dpkg_glibc "$PREFIX_DIR" "$GLIBC_TREE"
+
+out=$(FREEBUFF_GLIBC_METHOD=auto FREEBUFF_GLIBC_APT_TIMEOUT=1 \
+    FREEBUFF_GLIBC_MIN_PACKAGES=1 FREEBUFF_GLIBC_REPO=https://fake.test/glibc \
+    run_installer 2>&1)
+expect_status 0 $? 'auto completes through dpkg after the timeout'
+expect_contains "$out" "timed out after 1s: 'pkg install -y glibc-repo'" \
+    'the timeout names the exact command and budget'
+expect_contains "$out" 'resolving the closure with dpkg instead' 'the fallback is announced'
+expect_contains "$out" 'installing 1 package(s) with dpkg' 'the dpkg closure runs'
+expect_contains "$(cat "$GLIBC_CACHE/glibc-repo.log")" 'timed out after 1s' \
+    'the stage log records the timeout'
+grep -qx 'install -y glibc-repo' "$PREFIX_DIR/pkg-invocations.log"
+expect_status 0 $? 'the hung pkg was invoked once'
+grep -q -- '-i' "$PREFIX_DIR/dpkg-invocations.log"
+expect_status 0 $? 'dpkg installed the closure'
+[[ -f $PREFIX_DIR/glibc/lib/libc.so.6 && ! -e $GLIBC_CACHE/glibc-last-failure ]]
+expect_status 0 $? 'the runtime is complete and the stale failure cleared'
+
+begin 'auto does not run dpkg when pkg succeeds'
+new_fake_termux glibc-auto-apt
+GLIBC_ARCH=$(host_pkgarch)
+GLIBC_TREE=$WORK/glibc-tree
+rm -rf "$GLIBC_TREE"
+mv "$PREFIX_DIR/glibc" "$GLIBC_TREE"
+GLIBC_HTTP=$WORK/glibc-auto-apt-http
+make_glibc_http "$GLIBC_HTTP" "$GLIBC_ARCH"
+export FAKE_HTTP=$GLIBC_HTTP
+install_fake_curl
+install_fake_pkg_success "$PREFIX_DIR" "$GLIBC_TREE"
+install_fake_dpkg_glibc "$PREFIX_DIR" "$GLIBC_TREE"
+
+out=$(FREEBUFF_GLIBC_METHOD=auto FREEBUFF_GLIBC_APT_TIMEOUT=5 \
+    FREEBUFF_GLIBC_MIN_PACKAGES=1 FREEBUFF_GLIBC_REPO=https://fake.test/glibc \
+    run_installer 2>&1)
+expect_status 0 $? 'auto exits 0 when pkg succeeds'
+expect_contains "$out" "glibc apt stage 'apt-install' finished" 'the apt install stage runs'
+expect_missing "$out" 'installing 1 package(s) with dpkg' 'dpkg is not used after a successful apt'
+[[ ! -e $PREFIX_DIR/dpkg-invocations.log ]]
+expect_status 0 $? 'dpkg was never invoked'
+
+begin 'the dpkg method never calls pkg'
+new_fake_termux glibc-dpkg-only
+GLIBC_ARCH=$(host_pkgarch)
+GLIBC_TREE=$WORK/glibc-tree
+rm -rf "$GLIBC_TREE"
+mv "$PREFIX_DIR/glibc" "$GLIBC_TREE"
+GLIBC_HTTP=$WORK/glibc-dpkg-only-http
+make_glibc_http "$GLIBC_HTTP" "$GLIBC_ARCH"
+export FAKE_HTTP=$GLIBC_HTTP
+install_fake_curl
+install_fake_pkg_success "$PREFIX_DIR" "$GLIBC_TREE"
+install_fake_dpkg_glibc "$PREFIX_DIR" "$GLIBC_TREE"
+
+out=$(FREEBUFF_GLIBC_METHOD=dpkg FREEBUFF_GLIBC_MIN_PACKAGES=1 \
+    FREEBUFF_GLIBC_REPO=https://fake.test/glibc run_installer 2>&1)
+expect_status 0 $? 'the forced dpkg method installs'
+expect_contains "$out" '(method dpkg)' 'the selected method is named'
+expect_contains "$out" 'installing 1 package(s) with dpkg' 'the closure is installed with dpkg'
+[[ ! -e $PREFIX_DIR/pkg-invocations.log ]]
+expect_status 0 $? 'pkg was never invoked'
+grep -q -- '-i' "$PREFIX_DIR/dpkg-invocations.log"
+expect_status 0 $? 'dpkg installed the closure'
+
+begin 'a pkg failure is logged and falls back to dpkg'
+new_fake_termux glibc-auto-fail
+GLIBC_ARCH=$(host_pkgarch)
+GLIBC_TREE=$WORK/glibc-tree
+rm -rf "$GLIBC_TREE"
+mv "$PREFIX_DIR/glibc" "$GLIBC_TREE"
+GLIBC_HTTP=$WORK/glibc-auto-fail-http
+make_glibc_http "$GLIBC_HTTP" "$GLIBC_ARCH"
+export FAKE_HTTP=$GLIBC_HTTP
+install_fake_curl
+cat >"$PREFIX_DIR/bin/pkg" <<PKG
+#!/bin/sh
+printf '%s\n' "\$*" >>"$PREFIX_DIR/pkg-invocations.log"
+echo 'pkg: simulated failure' >&2
+exit 7
+PKG
+chmod +x "$PREFIX_DIR/bin/pkg"
+install_fake_dpkg_glibc "$PREFIX_DIR" "$GLIBC_TREE"
+
+out=$(FREEBUFF_GLIBC_METHOD=auto FREEBUFF_GLIBC_APT_TIMEOUT=5 \
+    FREEBUFF_GLIBC_MIN_PACKAGES=1 FREEBUFF_GLIBC_REPO=https://fake.test/glibc \
+    run_installer 2>&1)
+expect_status 0 $? 'auto completes through dpkg after a pkg failure'
+expect_contains "$out" "failed (exit 7): 'pkg install -y glibc-repo'" \
+    'the failure names the exact command'
+expect_contains "$out" 'resolving the closure with dpkg instead' 'the fallback runs'
+expect_contains "$(cat "$FAKE/tmp/freebuff-native/glibc-repo.log")" \
+    'pkg: simulated failure' 'the stage log captures the pkg output'
+grep -q 'install -y glibc-repo' "$PREFIX_DIR/pkg-invocations.log"
+expect_status 0 $? 'the failing pkg was invoked'
+grep -q -- '-i' "$PREFIX_DIR/dpkg-invocations.log"
+expect_status 0 $? 'dpkg installed the closure'
+
+begin '--check reports the method and missing count without changing anything'
+new_fake_termux glibc-check
+GLIBC_ARCH=$(host_pkgarch)
+GLIBC_CACHE=$FAKE/tmp/freebuff-native
+rm -rf "$PREFIX_DIR/glibc" "$GLIBC_CACHE"
+mkdir -p "$GLIBC_CACHE"
+write_glibc_index "$GLIBC_CACHE/Packages.$GLIBC_ARCH" runner-sha "$GLIBC_ARCH"
+
+out=$(FREEBUFF_GLIBC_METHOD=auto FREEBUFF_GLIBC_MIN_PACKAGES=1 \
+    FREEBUFF_GLIBC_REPO=https://fake.test/glibc run_installer --check 2>&1)
+expect_status 1 $? '--check fails while the glibc runtime is missing'
+expect_contains "$out" 'glibc method : auto' '--check names the selected method'
+expect_contains "$out" "glibc index  : https://fake.test/glibc/dists/glibc/stable/binary-$GLIBC_ARCH/Packages.gz" \
+    '--check names the index URL'
+expect_contains "$out" 'glibc missing: 1 package(s)' '--check counts the missing closure'
+expect_contains "$out" 'glibc last failed stage: none' '--check says no stage failed yet'
+[[ ! -e $PREFIX_DIR/glibc && ! -e $PREFIX_DIR/pkg-invocations.log && ! -e $PREFIX_DIR/dpkg-invocations.log ]]
+expect_status 0 $? '--check changed nothing'
+[[ ! -e $GLIBC_CACHE/debs ]]
+expect_status 0 $? '--check did not start a download'
+
+begin '--check distinguishes a timed-out apt from a missing package'
+new_fake_termux glibc-check-timeout
+GLIBC_ARCH=$(host_pkgarch)
+GLIBC_CACHE=$FAKE/tmp/freebuff-native
+rm -rf "$PREFIX_DIR/glibc"
+GLIBC_HTTP=$WORK/glibc-check-timeout-http
+make_glibc_http "$GLIBC_HTTP" "$GLIBC_ARCH"
+export FAKE_HTTP=$GLIBC_HTTP
+install_fake_curl
+cat >"$PREFIX_DIR/bin/pkg" <<PKG
+#!/bin/sh
+printf '%s\n' "\$*" >>"$PREFIX_DIR/pkg-invocations.log"
+sleep 5
+PKG
+chmod +x "$PREFIX_DIR/bin/pkg"
+cat >"$PREFIX_DIR/bin/dpkg" <<DPKG
+#!/bin/sh
+printf '%s\n' "\$*" >>"$PREFIX_DIR/dpkg-invocations.log"
+exit 1
+DPKG
+chmod +x "$PREFIX_DIR/bin/dpkg"
+
+out=$(FREEBUFF_GLIBC_METHOD=auto FREEBUFF_GLIBC_APT_TIMEOUT=1 \
+    FREEBUFF_GLIBC_MIN_PACKAGES=1 FREEBUFF_GLIBC_REPO=https://fake.test/glibc \
+    run_installer 2>&1)
+expect_status 1 $? 'the install fails when the dpkg closure also fails'
+
+out=$(FREEBUFF_GLIBC_METHOD=auto FREEBUFF_GLIBC_APT_TIMEOUT=1 \
+    FREEBUFF_GLIBC_MIN_PACKAGES=1 FREEBUFF_GLIBC_REPO=https://fake.test/glibc \
+    run_installer --check 2>&1)
+expect_status 1 $? '--check still fails'
+expect_contains "$out" 'glibc method : auto' '--check names the method after a failure'
+expect_contains "$out" 'glibc missing: 1 package(s)' '--check still reports the missing count'
+expect_contains "$out" 'stage=glibc-repo' '--check names the last failed stage'
+expect_contains "$out" 'result=timeout' 'a timeout is not reported as a missing package'
+expect_contains "$out" 'command=pkg install -y glibc-repo' 'the failed command is named'
