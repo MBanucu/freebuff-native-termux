@@ -272,36 +272,46 @@ start_termux() {
     wait_for_termux
 }
 
-push_termux_file() { # local remote
-    local local_file=$1 remote=$2 expected actual raw staging
+push_termux_file() { # local remote [attempts]
+    local local_file=$1 remote=$2 attempts=${3:-1}
+    local expected actual raw staging attempt
     staging="/data/local/tmp/emulator-e2e-$(basename "$remote")"
     expected=$(sha256_file "$local_file") || die "cannot hash $local_file"
 
-    # `adb shell` (and exec-in) join their argv into one command string for the
-    # device shell, so the `>` in `sh -c "cat > $remote"` was consumed by the
-    # shell user, not by `run-as`, and the file was never created (run
-    # 46294551110). Push the bytes with the sync service instead, then let
-    # `run-as ... cp` place them with the app's uid; no shell metacharacters.
-    adb -s "$SERIAL" push "$local_file" "$staging" >/dev/null 2>&1 \
-        || die "could not push $local_file to $staging"
-    # The app uid reads the staging file through `run-as`.
-    adb -s "$SERIAL" shell chmod 644 "$staging" \
-        || die "could not make $staging readable"
-    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" mkdir -p "$(dirname "$remote")" \
-        || { adb -s "$SERIAL" shell rm -f "$staging" >/dev/null 2>&1 || true; \
-             die "could not create $(dirname "$remote")"; }
-    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" cp "$staging" "$remote" \
-        || { adb -s "$SERIAL" shell rm -f "$staging" >/dev/null 2>&1 || true; \
-             die "could not copy $local_file to Termux:$remote"; }
-    adb -s "$SERIAL" shell rm -f "$staging" >/dev/null 2>&1 || true
+    for ((attempt = 1; attempt <= attempts; attempt++)); do
+        # `adb shell` (and exec-in) join their argv into one command string for
+        # the device shell, so the `>` in `sh -c "cat > $remote"` was consumed
+        # by the shell user, not by `run-as`, and the file was never created
+        # (run 46294551110). Push the bytes with the sync service instead, then
+        # let `run-as ... cp` place them with the app's uid; no shell
+        # metacharacters.
+        adb -s "$SERIAL" push "$local_file" "$staging" >/dev/null 2>&1 \
+            || die "could not push $local_file to $staging"
+        # The app uid reads the staging file through `run-as`.
+        adb -s "$SERIAL" shell chmod 644 "$staging" \
+            || die "could not make $staging readable"
+        adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" mkdir -p "$(dirname "$remote")" \
+            || { adb -s "$SERIAL" shell rm -f "$staging" >/dev/null 2>&1 || true; \
+                 die "could not create $(dirname "$remote")"; }
+        adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" cp "$staging" "$remote" \
+            || { adb -s "$SERIAL" shell rm -f "$staging" >/dev/null 2>&1 || true; \
+                 die "could not copy $local_file to Termux:$remote"; }
+        adb -s "$SERIAL" shell rm -f "$staging" >/dev/null 2>&1 || true
 
-    raw=$(adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" \
-            /system/bin/env "LD_LIBRARY_PATH=$TERMUX_PREFIX/lib" \
-            "$TERMUX_PREFIX/bin/sha256sum" "$remote") \
-        || die "could not hash Termux:$remote"
-    actual=$(printf '%s\n' "$raw" | awk '{print $1}' | tr -d '\r')
-    [ "$actual" = "$expected" ] \
-        || die "Termux:$remote sha256 is '${actual:-missing}', expected $expected"
+        raw=$(adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" \
+                /system/bin/env "LD_LIBRARY_PATH=$TERMUX_PREFIX/lib" \
+                "$TERMUX_PREFIX/bin/sha256sum" "$remote") \
+            || die "could not hash Termux:$remote"
+        actual=$(printf '%s\n' "$raw" | awk '{print $1}' | tr -d '\r')
+        if [ "$actual" = "$expected" ]; then
+            return 0
+        fi
+        if ((attempt < attempts)); then
+            log "Termux:$remote sha256 is '${actual:-missing}', expected $expected (attempt $attempt/$attempts); retrying in 1 s"
+            sleep 1
+        fi
+    done
+    die "Termux:$remote sha256 is '${actual:-missing}', expected $expected"
 }
 
 provision_termux() {
@@ -325,8 +335,12 @@ provision_termux() {
 
     log "enabling allow-external-apps in Termux"
     printf 'allow-external-apps=true\n' > "$OUT/termux.properties"
+    # The bootstrap's first login shell may still be running
+    # $PREFIX/etc/profile.d/init-termux-properties.sh, which tests for a missing
+    # file and then copies the 6037-byte example over ours (run 46852068899).
+    # Retry only this small file; the native .deb uses the default single try.
     push_termux_file "$OUT/termux.properties" \
-        "$TERMUX_HOME/.termux/termux.properties" \
+        "$TERMUX_HOME/.termux/termux.properties" 3 \
         || die "could not write Termux's termux.properties"
     adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" cat \
         "$TERMUX_HOME/.termux/termux.properties" \
