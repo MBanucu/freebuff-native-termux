@@ -9,7 +9,7 @@ why "get it on F-Droid" cannot mean "get the .deb on F-Droid".
 | Signed APT repository (GitHub Pages) | `pkg install freebuff-repo && pkg install freebuff-native` | live, both architectures, updates through `pkg` |
 | Release debs | `pkg install ./freebuff-native_<version>_<arch>.deb` | live on `v1.1.0` |
 | TUR | `pkg install freebuff-native` after `tur-repo` | recipe draft in `tur/`, request open at termux-user-repository/tur#3109 |
-| F-Droid | install an app, then set up Termux | app built, tested on a device, tagged `android-v0.1.0`; !58019 passed CI but was closed on 2026-11-19; a local `fdroid build` of the 9.5.2 line passes ([verification](fdroid-verification.md)) |
+| F-Droid | install an app, then set up Termux | app 0.2.0 built and tested on a device, ready for `android-v0.2.0`; !58019 passed CI but was closed on 2026-11-19; a local `fdroid build` of the 9.5.2 line passes ([verification](fdroid-verification.md)) |
 | Upstream docs | a Termux line in freebuff's docs | comment on CodebuffAI/freebuff#1688; no PR yet |
 
 ## APT repository
@@ -101,7 +101,8 @@ Before a submission:
   copy path;
 - ~~add screenshots~~: the e2e run records the flow with screenstream and can
   still write the fastlane stills (`--screenshots`);
-- ~~tag the release~~: done, `android-v0.1.0`;
+- tag the release: `android-v0.2.0` once this release PR merges; `android-v0.1.0`
+  is the previous tag;
 - ~~submit~~: merge request <https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58019>
   passed every job (`fdroid lint`, schema, `fdroid build`, `check apk`) but was
   closed on 2026-11-19; it needs a fresh request after the next `android-v*` tag.
