@@ -4,13 +4,19 @@
 
   It does not bundle freebuff: the shared setup framework explains what will be
   downloaded, asks for consent, and hands a single command to Termux through
-  RUN_COMMAND. The only permission it asks for is Termux's own RUN_COMMAND
-  permission.
+  RUN_COMMAND.  The only permission it asks the user for is Termux's own
+  RUN_COMMAND permission; it also holds INTERNET so a loopback socket can carry
+  the command's output back to the page while it runs.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+
+    <!-- Only for the loopback socket that carries a running command's output
+         back to the page; nothing leaves the device and no remote host is
+         contacted. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Without this, Android 11+ hides Termux from us entirely. -->
     <queries>

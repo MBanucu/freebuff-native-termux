@@ -23,6 +23,6 @@ What gets downloaded, and from where:
 - the glibc runtime, from the termux-glibc repository,
 - the official freebuff release, from its GitHub releases, verified against the sha256 published with it.
 
-The app has no internet permission, no analytics, no accounts and no background work. It only talks to Termux, and only when you press a button.
+The app requests INTERNET only for a loopback socket that carries a running command's output back to its page. Nothing leaves the device: no remote host is contacted, there are no analytics, accounts or background work, and the download itself is performed by Termux.
 
 The package source, the installer, the shim and the issue notes are at https://github.com/MBanucu/freebuff-native-termux (GPL-3.0-or-later). freebuff itself is Apache-2.0 and is not redistributed here.

@@ -59,8 +59,11 @@ a hash for this tree.
 
 - No bundled freebuff, no mirror, no re-hosted binary: the release is fetched
   from GitHub by the installer and verified against its published sha256.
-- No `INTERNET` permission, so the app cannot phone home even by accident.
-- No background services, no accounts, no analytics, no ads.
+- `INTERNET` is used only for the framework's loopback output socket, which
+  carries a running command's output back to the page. No remote host is
+  contacted and nothing leaves the device.
+- No background services, no accounts, no analytics, no ads. The download is
+  performed by Termux.
 - No pretending to be a terminal: the real work happens in Termux, where the
   user can see it.
 
@@ -89,7 +92,7 @@ transitively:
 
 | module | version | purpose |
 | --- | --- | --- |
-| `io.github.mbanucu:termux-setup-framework` | `0.3.0` | the `SetupAgent` recipe contract, the Overview/Setup/Tools/Help/About navigation shell, the About version block and contextual help, the consent/run/result/uninstall screens, the Termux preflight and the Termux-backed transport |
+| `io.github.mbanucu:termux-setup-framework` | `0.3.1` | the `SetupAgent` recipe contract, the Overview/Setup/Tools/Help/About navigation shell, the About version block and contextual help, the consent/run/result/uninstall screens, the Termux preflight, the Termux-backed transport and the streamed-PTY result replay |
 | `io.github.mbanucu:android-accessible-terminal` | `0.3.2` | the read-only result terminal: scrollback, selection copy, accessibility rows, no IME |
 
 The framework pins and brings `io.github.mbanucu:termux-run-command` and
@@ -194,7 +197,7 @@ in the framework README.
 
 ```
 android/
-├── app/src/main/AndroidManifest.xml     permission, Termux query, launcher
+├── app/src/main/AndroidManifest.xml     permissions, Termux query, launcher
 ├── app/src/main/java/…/MainActivity.java    the SetupActivity host and agent() hook
 ├── app/src/main/java/…/FreebuffAgent.java   commands, consent, uninstall and capabilities
 ├── app/src/test/java/…/FreebuffAgentTest.java  device-free recipe validation

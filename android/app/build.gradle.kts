@@ -47,7 +47,8 @@ android {
     // The shipped app depends only on the shared setup framework and the
     // native accessible terminal view it draws with.  The framework brings
     // the Termux RUN_COMMAND integration transitively.  No AndroidX in the
-    // APK, no analytics, no networking.  Everything below is either one of
+    // APK, no analytics.  INTERNET is only for the framework's loopback output
+    // socket; nothing leaves the device.  Everything below is either one of
     // those libraries or test-only and never enters the APK.
     lint {
         abortOnError = true
