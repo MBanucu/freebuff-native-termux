@@ -670,13 +670,14 @@ echo "== shim log after direct"
 cat "$HOME/shim.log" 2>/dev/null
 EOF
     push_termux_file "$OUT/ci-app-context.sh" "$TERMUX_HOME/ci-app-context.sh"
+    adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" \
+        chmod 700 "$TERMUX_HOME/ci-app-context.sh" >/dev/null 2>&1 || true
     adb -s "$SERIAL" root > "$OUT/adb-root.txt" 2>&1 || true
     adb -s "$SERIAL" wait-for-device >/dev/null 2>&1 || true
     adb -s "$SERIAL" shell am start-foreground-service \
         -n com.termux/com.termux.app.RunCommandService \
         -a com.termux.RUN_COMMAND \
-        --es com.termux.RUN_COMMAND_PATH "$TERMUX_PREFIX/bin/bash" \
-        --esa com.termux.RUN_COMMAND_ARGUMENTS "-lc,$TERMUX_HOME/ci-app-context.sh" \
+        --es com.termux.RUN_COMMAND_PATH "$TERMUX_HOME/ci-app-context.sh" \
         --es com.termux.RUN_COMMAND_WORKDIR "$TERMUX_HOME" \
         --es com.termux.RUN_COMMAND_RUNNER app-shell \
         > "$OUT/app-context-start.txt" 2>&1 || true
