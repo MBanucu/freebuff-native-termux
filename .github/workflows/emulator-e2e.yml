@@ -141,7 +141,7 @@ jobs:
       # The native install must not depend on the emulator's slirp network. The
       # host resolves the current npm metadata, the published x86_64 glibc
       # index, its 41-package closure, the Termux ripgrep/pcre2 packages and
-      # the latest freebuff-native release, then materializes ~135 MB of
+      # the newest native freebuff release, then materializes ~135 MB of
       # payloads only on a cache miss. The key names every input: both index
       # SHA-256s, freebuff version, release version, runner OS/arch and the
       # recipe revision.

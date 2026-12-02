@@ -8,6 +8,7 @@ tests can exercise them with fixtures instead of a hosted AVD.
 
     python3 ci/emulator_probe.py emulator --devices -
     python3 ci/emulator_probe.py release --json release.json --arch x86_64
+    python3 ci/emulator_probe.py native-release --json releases.json --arch x86_64
 """
 
 import argparse
@@ -17,6 +18,7 @@ import sys
 
 EMULATOR = re.compile(r"^emulator-[0-9]+$")
 DEB = re.compile(r"^freebuff-native_.*?_(?P<arch>[A-Za-z0-9_]+)\.deb$")
+NATIVE_TAG = re.compile(r"^v[0-9]")
 
 
 class ProbeError(Exception):
@@ -75,6 +77,40 @@ def deb_asset(release, arch="x86_64"):
     return name, url, sha256
 
 
+def native_release(releases, arch="x86_64"):
+    """Return (tag, name, url, sha256) for the newest usable native release.
+
+    The GitHub releases list is newest first and also carries app releases such
+    as ``android-v0.3.0`` that have no native .deb.  Only ``v<digit>`` tags are
+    native releases; a candidate without a verified ``arch`` .deb is skipped so
+    the first usable package wins.  A single release object is accepted too, so
+    a ``FREEBUFF_NATIVE_RELEASE_API`` fixture can stay one object.
+    """
+    if isinstance(releases, dict):
+        releases = [releases]
+    if not isinstance(releases, list):
+        raise ProbeError("the releases metadata is not a JSON list")
+
+    rejected = []
+    for release in releases:
+        if not isinstance(release, dict):
+            continue
+        if release.get("draft") or release.get("prerelease"):
+            continue
+        tag = release.get("tag_name")
+        if not isinstance(tag, str) or not NATIVE_TAG.match(tag):
+            continue
+        try:
+            name, url, sha256 = deb_asset(release, arch)
+        except ProbeError as error:
+            rejected.append("%s (%s)" % (tag, error))
+            continue
+        return tag, name, url, sha256
+
+    detail = "; ".join(rejected) if rejected else "no v* release found"
+    raise ProbeError("no native release has a usable " + arch + " .deb: " + detail)
+
+
 def read_input(path):
     if path == "-":
         return sys.stdin.read()
@@ -92,13 +128,23 @@ def main(argv=None):
 
     release = verbs.add_parser("release", help="select the release .deb")
     release.add_argument("--json", required=True,
-                         help="the GitHub releases/latest JSON, or - for stdin")
+                         help="the GitHub release JSON, or - for stdin")
     release.add_argument("--arch", default="x86_64")
+
+    native = verbs.add_parser(
+        "native-release", help="select the newest native release and its .deb")
+    native.add_argument("--json", required=True,
+                        help="the GitHub releases list JSON, or - for stdin")
+    native.add_argument("--arch", default="x86_64")
 
     args = parser.parse_args(argv)
     try:
         if args.verb == "emulator":
             print(attached_emulator(read_input(args.devices)))
+        elif args.verb == "native-release":
+            tag, name, url, sha256 = native_release(
+                json.loads(read_input(args.json)), args.arch)
+            print("%s\t%s\t%s\t%s" % (tag, name, url, sha256))
         else:
             name, url, sha256 = deb_asset(json.loads(read_input(args.json)),
                                           args.arch)
