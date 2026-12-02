@@ -155,6 +155,24 @@ download does not fit its budget. The screenstream run is uploaded as part of
 the `emulator-e2e-<run id>` artifact on every run, together with the
 fastlane-size screenshots under `screenshots/`.
 
+### Consumer matrix
+
+The framework repository builds this app on every framework pull request. Its
+`consumer matrix` job clones this repository at `main` and runs
+`assembleDebug`, `assembleDebugAndroidTest`, `assembleRelease` and
+`testDebugUnitTest` against the framework checkout through Gradle composite
+substitution, so an API break fails there before a release. The same job checks
+that the shared `termux-setup-framework` pin agrees with the other app's, that
+`MainActivity` extends `SetupActivity`, that no local setup-flow class has
+reappeared, and that the F-Droid recipe still names this repository, uses
+`subdir: android` and has a `gradle:` build. The device authority here is
+`emulator-e2e` on `main` and manual dispatch, with the x86_64 native install
+recorded as a follow-up rather than a pass; the real arm64 install remains a
+device check. The byte-identical release build also stays in this repository.
+See the
+[consumer matrix](https://github.com/MBanucu/termux-setup-framework#consumer-matrix)
+in the framework README.
+
 ## Layout
 
 ```
