@@ -63,9 +63,9 @@ two fields were changed **in the scratch copy**:
 
 `/tmp/opencode/fbt-main.git` is a bare mirror whose `main` is the merged commit.
 The repository's own
-`fdroiddata/io.github.mbanucu.freebuffnative.yml` was **not** modified: it still
-describes the 0.1.0 listing at `android-v0.1.0`, and the local build did not
-prove that entry wrong.
+`fdroiddata/io.github.mbanucu.freebuffnative.yml` was **not** modified: at that
+point it described the 0.1.0 listing at `android-v0.1.0`, and the local build
+did not prove that entry wrong.
 
 ## Commands and results
 
@@ -235,11 +235,14 @@ still unverified:
   Gradle 9.9.2 at all**, so the image must carry the newer wrapper for the
   listing to succeed.
 - Signing with F-Droid's repository key and publishing the signed APK.
-- The fdroid/fdroiddata review. The first merge request,
-  [!58019](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58019), passed
-  its pipeline but was closed by `linsui` on 2026-11-19 without merging. Its
-  notes are not public without a GitLab token, so the reason is not recorded
-  here. A new request is needed after the next `android-v*` release.
+- The fdroid/fdroiddata review. The 0.2.0 app is tagged `android-v0.2.0` at
+  `35666ef` and submitted as
+  [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082); the
+  merge request is open on `add-io-github-mbanucu-freebuffnative` with a green
+  pipeline, and the review is still open. The first merge request, !58019,
+  passed its pipeline but was closed by `linsui` on 2026-11-19 without merging.
+  Its notes are not public without a GitLab token, so the reason is not recorded
+  here. It is the closed predecessor, not the current submission.
 
 `fdroid build --server` was not attempted: this host has no buildserver
 configured, no Vagrant, and no server SSH key, and inventing one is out of
