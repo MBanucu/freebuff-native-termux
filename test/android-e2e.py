@@ -60,13 +60,14 @@ RUNNER = TEST_PACKAGE + "/" + PACKAGE + ".ScreenstreamTestRunner"
 TEST_CLASS = PACKAGE + ".SetupFlowTest"
 TERMINAL_CLASS = PACKAGE + ".TerminalPaneTest"
 DENIED_CLASS = PACKAGE + ".DeniedPermissionTest"
-# The tests that need no freebuff-native installation: the two home/consent
-# methods and the result-terminal class (rows, read-only pane, copy).  They
-# are the fallback when the native download does not fit the hosted job's
+# The tests that need no freebuff-native installation: the Overview and
+# consent methods, the menu/About version page and the result-terminal class.
+# They are the fallback when the native download does not fit the hosted job's
 # budget; the native check is then a recorded follow-up, never a pass.
 UI_ONLY_CLASSES = ",".join((
     TEST_CLASS + "#aHomeShowsPreflightStatusAndActions",
     TEST_CLASS + "#bConsentShowsTheDownloadSourcesAndCommand",
+    TEST_CLASS + "#dMenuAndAboutShowThePackagedVersionAndRecipe",
     TERMINAL_CLASS,
 ))
 REMOTE_FILES = "/sdcard/Android/data/" + PACKAGE + "/files"
@@ -677,7 +678,7 @@ def main():
             ok_flow, flow_output = instrument(
                 device,
                 UI_ONLY_CLASSES if args.skip_native else TEST_CLASS + "," + TERMINAL_CLASS,
-                "SetupFlowTest (home/consent) + TerminalPaneTest"
+                "SetupFlowTest (Overview, consent and About) + TerminalPaneTest"
                 if args.skip_native else None,
                 run_tag=run_tag)
             expected_marks += test_count(flow_output)

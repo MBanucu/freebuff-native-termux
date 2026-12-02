@@ -28,10 +28,10 @@ import java.util.regex.Pattern;
  * script revokes the permission before starting this class and grants it again
  * afterwards.
  *
- * <p>The home screen's preflight shows the missing RUN_COMMAND grant, disables
- * the command actions and offers the framework's grant button.  Declining the
- * Android dialog must leave that state honest: no command is sent and the
- * preflight still reports the permission missing.
+ * <p>The readiness detail and the grant controls live on the Setup destination,
+ * so the test opens the hamburger menu and asserts that page before using
+ * them.  Declining the Android dialog must leave that state honest: no command
+ * is sent and the preflight still reports the permission missing.
  */
 @RunWith(AndroidJUnit4.class)
 public final class DeniedPermissionTest {
@@ -50,8 +50,18 @@ public final class DeniedPermissionTest {
         // No grant here on purpose: this run tests what happens without it.
         device.executeShellCommand("am start -W --activity-clear-task -n "
                 + PACKAGE + "/.MainActivity");
-        assertTrue("the home screen shows the preflight",
-                device.wait(Until.hasObject(By.text("TERMUX READINESS")), 20_000));
+        assertTrue("the app starts on the Overview page",
+                device.wait(Until.hasObject(By.res(FRAMEWORK + "setup_page_title")
+                        .text("Overview")), 20_000));
+        assertTrue("the shell shows the readiness summary",
+                device.wait(Until.hasObject(
+                        By.res(FRAMEWORK + "setup_readiness")), 20_000));
+        assertTrue("the Overview summary reports the missing permission",
+                device.wait(Until.hasObject(By.text("Termux needs attention")), 20_000));
+
+        Navigation.open(device, "setup_menu_setup", "Setup");
+        assertNotNull("the full readiness card is on Setup",
+                Scrolling.find(device, By.res(FRAMEWORK + "setup_preflight")));
         // The preflight is refreshed asynchronously after the activity starts;
         // the grant action only appears once the probe has recorded the
         // missing permission.
@@ -65,6 +75,8 @@ public final class DeniedPermissionTest {
                 Scrolling.find(device, By.text("RUN_COMMAND permission")));
         assertNotNull("the preflight reports it missing",
                 Scrolling.find(device, By.text("Missing")));
+        assertNotNull("Setup offers Android app settings",
+                Scrolling.find(device, By.res(FRAMEWORK + "setup_open_settings")));
 
         UiObject2 install = Scrolling.find(device, By.res(FRAMEWORK + "setup_install"));
         UiObject2 check = Scrolling.find(device, By.res(FRAMEWORK + "setup_check"));
@@ -84,16 +96,31 @@ public final class DeniedPermissionTest {
         if (!ScreenstreamRule.pressBack()) {
             device.pressBack();
         }
-        assertTrue("the home screen refreshes after the denial",
-                device.wait(Until.hasObject(By.text("TERMUX READINESS")), 10_000));
-        assertTrue("the preflight explains the block",
-                device.hasObject(By.text("Termux is not ready for a command yet.")));
-        assertNotNull("the permission is still reported missing",
-                device.findObject(By.text("Missing")));
-        assertNotNull("the denied grant is still offered",
-                Scrolling.find(device, By.res(FRAMEWORK + "setup_grant")));
-        assertFalse("install stays disabled after the denial",
-                device.findObject(By.res(FRAMEWORK + "setup_install")).isEnabled());
+        // The recording's back gesture is asynchronous, so wait for the
+        // platform dialog to leave before reading the refreshed page.  Without
+        // this the page's pre-dialog text could match and the refreshed
+        // controls could still be mid-rebuild.
+        assertTrue("Android's permission dialog closes",
+                Boolean.TRUE.equals(device.wait(Until.gone(
+                        By.text(Pattern.compile("(?i)allow"))), 10_000)));
+        device.waitForIdle();
+        assertTrue("the Setup page refreshes after the denial",
+                device.wait(Until.hasObject(
+                        By.text("Termux is not ready for a command yet.")), 10_000));
+        Navigation.assertPage(device, "Setup");
+        assertTrue("the permission is still reported missing",
+                device.wait(Until.hasObject(By.text("Missing")), 10_000));
+        assertNotNull("the denied grant is still offered", waitForGrant(10_000));
+        UiObject2 installAfter = Scrolling.find(
+                device, By.res(FRAMEWORK + "setup_install"));
+        UiObject2 checkAfter = Scrolling.find(
+                device, By.res(FRAMEWORK + "setup_check"));
+        assertNotNull("install is still on Setup", installAfter);
+        assertNotNull("check is still on Setup", checkAfter);
+        assertFalse("install stays disabled after the denial", installAfter.isEnabled());
+        assertFalse("check stays disabled after the denial", checkAfter.isEnabled());
+        assertNotNull("app settings is still offered",
+                Scrolling.find(device, By.res(FRAMEWORK + "setup_open_settings")));
         assertFalse("no command screen was opened",
                 device.hasObject(By.res(FRAMEWORK + "setup_terminal")));
     }
@@ -102,7 +129,7 @@ public final class DeniedPermissionTest {
     private UiObject2 waitForGrant(long timeout) {
         long deadline = SystemClock.uptimeMillis() + timeout;
         do {
-            UiObject2 grant = Scrolling.find(device, By.res(FRAMEWORK + "setup_grant"));
+            UiObject2 grant = device.findObject(By.res(FRAMEWORK + "setup_grant"));
             if (grant != null) {
                 return grant;
             }

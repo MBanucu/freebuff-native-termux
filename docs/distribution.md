@@ -88,10 +88,11 @@ and has no path for them.
 ## F-Droid
 
 `android/` builds `freebuff-termux-setup`, a setup companion, not a freebuff
-distribution. It runs the shared `termux-setup-framework` home/preflight, shows
-the download budget and sources on the consent page, sends one command through
-`RUN_COMMAND`, and reports `--check` output on the shared result screen with a
-read-only terminal and copy.
+distribution. It runs the shared `termux-setup-framework` navigation shell and
+preflight, shows the download budget and sources on the consent page, sends one
+command through `RUN_COMMAND`, and reports `--check` output on the shared result
+screen with a read-only terminal and copy. The menu footer and About page show
+the packaged app version, the framework version and the recipe's capabilities.
 
 The 0.2.0 app is tagged and submitted; the review is still open:
 
@@ -108,8 +109,8 @@ The 0.2.0 app is tagged and submitted; the review is still open:
   current submission.
 - Build and device checks are green: CI compiles the app, and
   `test/android-e2e.py` runs the instrumentation tests against a real Termux,
-  including the shared home/preflight, consent page, real check result and the
-  result terminal's copy path. The e2e run records the flow with screenstream
+  including the shared Overview/Setup pages, consent page, real check result and
+  the result terminal's copy path. The e2e run records the flow with screenstream
   and can still write the fastlane stills (`--screenshots`).
 - A local `fdroid build` of the 9.5.2 / 9.9.2 line passes
   ([fdroid-verification.md](fdroid-verification.md)); that measurement predates

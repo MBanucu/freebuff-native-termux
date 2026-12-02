@@ -8,8 +8,9 @@ to Termux through `RUN_COMMAND`.
 **Status: builds and runs; 0.2.0 is the current app version.** CI compiles the
 APK and the test APK; the instrumentation test has run on an aarch64 device
 against a real Termux, and the screenshots in `fastlane/` come from that run.
-Post-merge CI also runs the home/consent, result-terminal and denied-permission
-tests on an API 35 x86_64 emulator and attempts the native install check there.
+Post-merge CI also runs the Overview/Setup/menu, consent, About-version,
+result-terminal and denied-permission tests on an API 35 x86_64 emulator and
+attempts the native install check there.
 The app is tagged `android-v0.2.0` at `35666ef` and submitted to F-Droid as
 [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) with a
 green pipeline; the review is still open. A local `fdroid build` of the AGP
@@ -20,10 +21,14 @@ a hash for this tree.
 
 ## What it does
 
-- Runs the shared `termux-setup-framework` home screen: Termux readiness
-  (installed, RUN_COMMAND granted, `allow-external-apps` known or unknown),
-  the last agent status, and the Install, Check, Open, Uninstall and Diagnostics
-  actions the recipe supports.
+- Runs the shared `termux-setup-framework` navigation shell: a hamburger menu
+  with Overview, Setup, Tools, Help and About. Overview summarizes Termux
+  readiness and the agent status and offers one primary action; Setup carries
+  the full readiness card, install/reinstall, check, uninstall and refresh
+  (plus grant/open-settings when Termux blocks commands); Tools has
+  diagnostics; Help explains every check and action; About and the menu footer
+  show the packaged app version (`versionName (versionCode)`), the framework
+  version and the Freebuff recipe id and capabilities.
 - Shows the full download budget on the framework's consent page before
   anything runs: the package (~30 KB), the glibc runtime (~400 MB installed),
   the freebuff release (~136 MB) and the sources it comes from.
@@ -76,7 +81,7 @@ transitively:
 
 | module | version | purpose |
 | --- | --- | --- |
-| `io.github.mbanucu:termux-setup-framework` | `0.2.1` | the `SetupAgent` recipe contract, the shared home/consent/run/result/uninstall screens, the Termux preflight and the Termux-backed transport |
+| `io.github.mbanucu:termux-setup-framework` | `0.3.0` | the `SetupAgent` recipe contract, the Overview/Setup/Tools/Help/About navigation shell, the About version block and contextual help, the consent/run/result/uninstall screens, the Termux preflight and the Termux-backed transport |
 | `io.github.mbanucu:android-accessible-terminal` | `0.3.2` | the read-only result terminal: scrollback, selection copy, accessibility rows, no IME |
 
 The framework pins and brings `io.github.mbanucu:termux-run-command` and
@@ -123,7 +128,9 @@ python3 test/android-e2e.py --apk android/app/build/outputs/apk/debug/app-debug.
 ```
 
 It installs both APKs, starts a screenstream recording, runs `SetupFlowTest`
-(the shared home/preflight, the consent page with its sources and exact command,
+(the Overview page and menu navigation to Setup/Tools/Help, the consent page
+with its sources and exact command, the About page and menu footer checked
+against the app's packaged `versionName`/`versionCode` and the Freebuff recipe,
 and a real RUN_COMMAND check that renders the status card) and
 `TerminalPaneTest` (the result terminal's accessibility rows, read-only pane and
 exact "Copy output"), then revokes the permission and runs
@@ -183,9 +190,10 @@ android/
 ├── app/src/main/java/…/MainActivity.java    the SetupActivity host and agent() hook
 ├── app/src/main/java/…/FreebuffAgent.java   commands, consent, uninstall and capabilities
 ├── app/src/test/java/…/FreebuffAgentTest.java  device-free recipe validation
-├── app/src/androidTest/java/…/SetupFlowTest.java  home, consent and real check
+├── app/src/androidTest/java/…/SetupFlowTest.java  Overview, menu, consent, check and About
 ├── app/src/androidTest/java/…/TerminalPaneTest.java  result terminal: rows, read-only, copy
-├── app/src/androidTest/java/…/DeniedPermissionTest.java  the denial path
+├── app/src/androidTest/java/…/DeniedPermissionTest.java  the denial path on Setup
+├── app/src/androidTest/java/…/Navigation.java  opens a destination through the hamburger menu
 ├── app/src/androidTest/java/…/Scrolling.java  scrolls a shared page before clicking
 ├── app/src/androidTest/java/…/ScreenstreamRule.java  test marks and ui_sequence
 ├── app/src/main/res/…                   app name, theme, vector icon

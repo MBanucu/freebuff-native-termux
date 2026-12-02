@@ -36,7 +36,11 @@ upstream binary, on the Android kernel, with no proot and no ptrace.
 
 ## Android setup app
 
-The F-Droid companion app, `freebuff-termux-setup` (0.2.0), lives in `android/`. On Termux, build it with:
+The F-Droid companion app, `freebuff-termux-setup` (0.2.0), lives in `android/`. It
+draws the shared framework's Overview, Setup, Tools, Help and About destinations
+behind a hamburger menu; Setup holds the maintenance actions and the full
+readiness card, Tools holds diagnostics, and About plus the menu footer show the
+packaged app version. On Termux, build it with:
 
 ```bash
 tools/termux-build.sh assembleDebug assembleDebugAndroidTest
@@ -89,9 +93,10 @@ with `native_check=true` to reproduce the probe (the release `.deb`, with the
 APT installer as a fallback).  The run is recorded with screenstream: the MP4,
 `run.json`, the UI event/snapshot files and one frame per test are kept in
 `out/emulator/screenstream` and uploaded with the rest of the evidence.  The
-suite includes `SetupFlowTest`, which drives the shared home/consent screens and
-a real `--check`, and `TerminalPaneTest`, which checks the shared result
-terminal's accessibility rows, copy-all and the absence of an editor.  The test
+suite includes `SetupFlowTest`, which drives the Overview/Setup/Tools/Help
+pages, the consent screen, the About/version block and a real `--check`, and
+`TerminalPaneTest`, which checks the shared result terminal's accessibility
+rows, copy-all and the absence of an editor.  The test
 runner connects UiAutomation without
 suppressing screenstream's accessibility recorder; each mark names its clock
 (`ui_marker`, or `device_elapsed` when the control call failed and the test
