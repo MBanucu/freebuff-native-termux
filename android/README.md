@@ -5,7 +5,7 @@ the only shape an F-Droid listing can take: a small app that
 detects Termux, explains the download, asks for consent, and hands one command
 to Termux through `RUN_COMMAND`.
 
-**Status: builds and runs; 0.3.0 is the current app version.** CI compiles the
+**Status: builds and runs; 0.3.1 is the current app version.** CI compiles the
 APK and the test APK; the instrumentation test has run on an aarch64 device
 against a real Termux, and the screenshots in `fastlane/` come from that run.
 Post-merge CI also runs the Overview/Setup/menu, consent, About-version,
@@ -14,7 +14,7 @@ attempts the native install check there.
 The 0.2.0 app was tagged `android-v0.2.0` at `35666ef` and submitted to F-Droid
 as [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) with a
 green pipeline; the maintainer closed that merge request under the three-month
-maintenance policy, so it is not being resubmitted. The 0.3.0 app is tagged
+maintenance policy, so it is not being resubmitted. The 0.3.0 app was tagged
 `android-v0.3.0` at `db4f599882a3371aa178f493800e36e0a1edc666` and
 [published](https://github.com/MBanucu/freebuff-native-termux/releases/tag/android-v0.3.0);
 the signed APK SHA-256 is
@@ -22,6 +22,8 @@ the signed APK SHA-256 is
 `android` and `test` gates are green in runs
 [46955492602](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46955492602)
 and [46955492718](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46955492718).
+The 0.3.1 release is prepared in this tree; `android-v0.3.1`, signing and
+publishing remain manual maintainer steps.
 A local `fdroid build` of the AGP 9.5.2 / Gradle 9.9.2 line passed
 ([docs/fdroid-verification.md](../docs/fdroid-verification.md)), but that
 measurement predates the Maven Central dependency described below, so it is not
