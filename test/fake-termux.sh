@@ -46,22 +46,28 @@ new_fake_release() {
 install_fake_curl() {
     cat >"$PREFIX_DIR/bin/curl" <<'FAKECURL'
 #!/bin/sh
-# Serve $FAKE_HTTP/<basename of URL>; enough for download_file()'s -fL --retry ... -o.
+# Serve $FAKE_HTTP/<basename of URL>; enough for download_file()'s
+# -fL --retry ... --max-time ... -w '%{http_code}' -o.  Every URL is logged so
+# tests can assert which index variant was requested.
 out= url=
 while [ $# -gt 0 ]; do
     case $1 in
         -o) out=$2; shift 2 ;;
+        -w) shift 2 ;;
         -*) shift ;;
         *) url=$1; shift ;;
     esac
 done
 [ -n "$out" ] && [ -n "$url" ] || exit 2
+[ -n "${FAKE_HTTP:-}" ] && printf '%s\n' "$url" >>"$FAKE_HTTP/requests.log"
 src=$FAKE_HTTP/${url##*/}
 if [ ! -f "$src" ]; then
+    printf '404'
     echo "curl: (22) 404 for $url" >&2
     exit 22
 fi
 cp "$src" "$out"
+printf '200'
 FAKECURL
     chmod +x "$PREFIX_DIR/bin/curl"
 }
