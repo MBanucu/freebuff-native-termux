@@ -447,6 +447,134 @@ class NativeStatusTests(unittest.TestCase):
         self.assertIn("dpkg -i failed for freebuff-native.deb", text)
 
 
+class LoaderPatchTests(unittest.TestCase):
+    """The x86_64 app seccomp workaround for Termux's glibc loader.
+
+    The loader calls access(2) before LD_PRELOAD constructors run; Android's app
+    policy traps that call for 64-bit processes.  The CI installer rewrites the
+    fixed __access site to faccessat, verifies both digests and fails closed on
+    any other loader.  These tests exercise the shell patch itself on a
+    synthetic 285,680-byte fixture, so they need no emulator or real payload.
+    """
+
+    REMOTE = ROOT / "ci" / "termux-native-install.sh"
+    LOADER = "ld-linux-x86-64.so.2"
+    OFFSET = 0x274D0
+    SIZE = 285680
+    ORIGINAL = bytes.fromhex(
+        "f3 0f 1e fa b8 15 00 00 00 0f 05 48 3d 00 f0 ff ff "
+        "77 05 c3 0f 1f 40 00")
+    PATCH = bytes.fromhex(
+        "f3 0f 1e fa 89 f2 48 89 fe 6a 9c 5f b8 0d 01 00 00 "
+        "0f 05 85 c0 78 01 c3")
+    PATCH_OCTAL = (
+        r"\0363\0017\0036\0372\0211\0362\0110\0211\0376\0152\0234\0137"
+        r"\0270\0015\0001\0000\0000\0017\0005\0205\0300\0170\0001\0303")
+    ORIGINAL_SHA = "34f2963710e5606e3598f00f16d5efb37b00d68b4d73bc45ac5ae1accc72a7f6"
+    PATCHED_SHA = "ad6da47720793cdb5008934d4cd5c480a9673692d39e9b15d1ba63a878cc5b2d"
+
+    def fixture(self):
+        data = bytearray([0x90]) * self.SIZE
+        data[self.OFFSET:self.OFFSET + len(self.ORIGINAL)] = self.ORIGINAL
+        original = bytes(data)
+        patched = bytearray(original)
+        patched[self.OFFSET:self.OFFSET + len(self.PATCH)] = self.PATCH
+        return original, hashlib.sha256(original).hexdigest(), \
+            hashlib.sha256(patched).hexdigest()
+
+    def run_patch(self, data, original_sha, patched_sha, loader=True):
+        text = self.REMOTE.read_text(encoding="utf-8")
+        start = text.index("sha256_of() {")
+        end = text.index('\nif [ -n "${1:-}" ]; then', start)
+        snippet = text[start:end]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / "prefix"
+            libdir = prefix / "glibc" / "lib"
+            libdir.mkdir(parents=True)
+            path = libdir / self.LOADER
+            if loader:
+                path.write_bytes(data)
+                path.chmod(0o700)
+            script = root / "patch.sh"
+            script.write_text(
+                "set -euo pipefail\n"
+                "uname() { printf '%s\\n' x86_64; }\n"
+                "PREFIX=$TEST_PREFIX\n"
+                "X86_64_LOADER=$TEST_LOADER\n"
+                "X86_64_LOADER_SHA256=$TEST_ORIGINAL_SHA\n"
+                "X86_64_LOADER_PATCHED_SHA256=$TEST_PATCHED_SHA\n"
+                "X86_64_LOADER_PATCH_OFFSET=$TEST_OFFSET\n"
+                "X86_64_LOADER_PATCH=$TEST_PATCH\n"
+                + snippet + "\npatch_x86_64_loader\n",
+                encoding="utf-8")
+            env = os.environ.copy()
+            env.update({
+                "TEST_PREFIX": str(prefix),
+                "TEST_LOADER": self.LOADER,
+                "TEST_ORIGINAL_SHA": original_sha,
+                "TEST_PATCHED_SHA": patched_sha,
+                "TEST_OFFSET": str(self.OFFSET),
+                "TEST_PATCH": self.PATCH_OCTAL,
+            })
+            done = subprocess.run(
+                ["bash", str(script)], cwd=root, env=env,
+                capture_output=True, text=True, timeout=30)
+            after = path.read_bytes() if path.exists() else b""
+        return done, after
+
+    def test_the_constants_pin_the_published_loader_and_patch(self):
+        text = self.REMOTE.read_text(encoding="utf-8")
+        self.assertIn("X86_64_LOADER_SHA256=" + self.ORIGINAL_SHA, text)
+        self.assertIn("X86_64_LOADER_PATCHED_SHA256=" + self.PATCHED_SHA, text)
+        self.assertIn("X86_64_LOADER_PATCH_OFFSET=$((0x274d0))", text)
+        self.assertIn("X86_64_LOADER_PATCH='" + self.PATCH_OCTAL + "'", text)
+        self.assertEqual(self.PATCH, bytes.fromhex(
+            "f30f1efa89f24889fe6a9c5fb80d010000"
+            "0f0585c07801c3"))
+
+    def test_the_patch_is_exact_and_idempotent(self):
+        original, original_sha, patched_sha = self.fixture()
+        done, after = self.run_patch(original, original_sha, patched_sha)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("glibc loader patched", done.stdout)
+        self.assertEqual(patched_sha, hashlib.sha256(after).hexdigest())
+        self.assertEqual(self.PATCH, after[self.OFFSET:self.OFFSET + 24])
+
+        done, after_again = self.run_patch(after, original_sha, patched_sha)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("already patched", done.stdout)
+        self.assertEqual(after, after_again)
+
+    def test_a_different_loader_fails_closed_without_touching_it(self):
+        original, original_sha, patched_sha = self.fixture()
+        changed = bytearray(original)
+        changed[self.OFFSET] ^= 0xFF
+        done, after = self.run_patch(bytes(changed), original_sha, patched_sha)
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn("NATIVE INSTALL BLOCKED", done.stdout)
+        self.assertIn("expected", done.stdout)
+        self.assertEqual(bytes(changed), after)
+
+    def test_a_missing_loader_fails_closed(self):
+        _, original_sha, patched_sha = self.fixture()
+        done, _ = self.run_patch(b"", original_sha, patched_sha, loader=False)
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn("missing glibc loader", done.stdout)
+
+    def test_the_patch_runs_before_the_fatal_app_check(self):
+        text = self.REMOTE.read_text(encoding="utf-8")
+        call = "if ! patch_x86_64_loader; then"
+        self.assertLess(text.index('echo "== freebuff-native --download"'),
+                        text.index(call))
+        self.assertLess(text.index(call),
+                        text.index("== app-like check environment"))
+        self.assertIn(
+            'NATIVE INSTALL BLOCKED: the app-like freebuff --version failed', text)
+        self.assertIn("exit 11", text)
+        self.assertNotIn(") || true\n\necho \"NATIVE INSTALL COMPLETE\"", text)
+
+
 class EmulatorWorkflowTests(unittest.TestCase):
     def test_the_workflow_requires_the_native_check_on_push(self):
         workflow = (ROOT / ".github" / "workflows" / "emulator-e2e.yml").read_text(

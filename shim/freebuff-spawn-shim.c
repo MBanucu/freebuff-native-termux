@@ -35,13 +35,15 @@
  *                            exec path, which is how you confirm that the shim
  *                            is interposing the real freebuff process
  *
- * It also turns Android's seccomp SIGSYS traps into ENOSYS for the syscalls
- * Bun 1.3.x still issues directly (statx, pidfd_open, openat2, fchmodat2).
- * Android's app seccomp policy uses SECCOMP_RET_TRAP for those calls, and a
- * signal that arrives while a thread blocks SIGSYS is fatal, so Bun's own
- * errno fallbacks never run.  The handler only changes the syscall return
- * register; the pristine binary and the fallback paths are untouched.  Bun
- * 1.4.4 made the same change in its own startup code.
+ * It also bridges Android's app seccomp policy.  SIGSYS traps for the syscalls
+ * Bun 1.3.x still issues directly (statx, pidfd_open, openat2, fchmodat2) are
+ * returned as ENOSYS, because a signal that arrives while a thread blocks
+ * SIGSYS is fatal and Bun's own errno fallbacks never run.  On x86_64 the
+ * policy also traps legacy path calls (access, mkdir, stat, ...) that glibc and
+ * Bun still use; the handler rewrites those to their *at equivalents in the
+ * signal frame so the kernel re-executes them.  aarch64 uses the *at calls
+ * already.  The pristine binary and its fallback paths are untouched.  Bun
+ * 1.4.4 made the statx part of this change in its own startup code.
  *
  * Built freestanding (no libc headers): Termux's compiler ships bionic headers
  * for the Android target, and the glibc-targeted build must not see them.  The
@@ -54,6 +56,11 @@ typedef int pid_t;
 
 #define NULL ((void *)0)
 #define ENOSYS 38
+#define AT_FDCWD (-100)
+#define AT_SYMLINK_NOFOLLOW 0x100
+#define AT_REMOVEDIR 0x200
+#define AT_EMPTY_PATH 0x1000
+#define O_TRUNC 01000
 #define SIGSYS 31
 #define SYS_SECCOMP 1
 #define SA_SIGINFO 4
@@ -130,16 +137,163 @@ typedef struct {
 #error unsupported architecture for the spawn shim
 #endif
 
+#if defined(__x86_64__)
+/* x86_64 ucontext gregs order (sys/ucontext.h). */
+#define SHIM_RDI 8
+#define SHIM_RSI 9
+#define SHIM_RDX 12
+#define SHIM_RAX 13
+#define SHIM_R10 2
+#define SHIM_R8  0
+#define SHIM_RIP 16
+
+/*
+ * Android's x86_64 app seccomp policy blocks the legacy path syscalls glibc and
+ * Bun still issue (access, mkdir, stat, ...), while the *at variants are
+ * allowed.  Rewrite the trapped syscall in place: the signal frame resumes at
+ * the two-byte syscall instruction, so the kernel re-executes it with the new
+ * number.  The -ENOSYS fallback stays for calls with no simple *at equivalent.
+ */
+static int shim_translate(shim_ucontext_t *uc, int nr)
+{
+    unsigned long *g = uc->gregs;
+    unsigned long a0 = g[SHIM_RDI], a1 = g[SHIM_RSI], a2 = g[SHIM_RDX];
+
+    switch (nr) {
+    case 21: /* access(path, mode) */
+        g[SHIM_RDI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RSI] = a0;
+        g[SHIM_RDX] = a1;
+        g[SHIM_RAX] = 269; /* faccessat */
+        break;
+    case 83: /* mkdir(path, mode) */
+        g[SHIM_RDI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RSI] = a0;
+        g[SHIM_RDX] = a1;
+        g[SHIM_RAX] = 258; /* mkdirat */
+        break;
+    case 87: /* unlink(path) */
+        g[SHIM_RDI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RSI] = a0;
+        g[SHIM_RDX] = 0;
+        g[SHIM_RAX] = 263; /* unlinkat */
+        break;
+    case 84: /* rmdir(path) */
+        g[SHIM_RDI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RSI] = a0;
+        g[SHIM_RDX] = AT_REMOVEDIR;
+        g[SHIM_RAX] = 263; /* unlinkat */
+        break;
+    case 82: /* rename(old, new) */
+        g[SHIM_RDI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RSI] = a0;
+        g[SHIM_RDX] = (unsigned long)AT_FDCWD;
+        g[SHIM_R10] = a1;
+        g[SHIM_RAX] = 264; /* renameat */
+        break;
+    case 90: /* chmod(path, mode) */
+        g[SHIM_RDI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RSI] = a0;
+        g[SHIM_RDX] = a1;
+        g[SHIM_R10] = 0;
+        g[SHIM_RAX] = 268; /* fchmodat */
+        break;
+    case 92: /* chown(path, uid, gid) */
+    case 94: /* lchown(path, uid, gid) */
+        g[SHIM_RDI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RSI] = a0;
+        g[SHIM_RDX] = a1;
+        g[SHIM_R10] = a2;
+        g[SHIM_R8] = nr == 94 ? AT_SYMLINK_NOFOLLOW : 0;
+        g[SHIM_RAX] = 260; /* fchownat */
+        break;
+    case 4:  /* stat(path, buf) */
+    case 6:  /* lstat(path, buf) */
+        g[SHIM_RDI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RSI] = a0;
+        g[SHIM_RDX] = a1;
+        g[SHIM_R10] = nr == 6 ? AT_SYMLINK_NOFOLLOW : 0;
+        g[SHIM_RAX] = 262; /* newfstatat */
+        break;
+    case 5:  /* fstat(fd, buf) */
+        g[SHIM_RSI] = (unsigned long)"";
+        g[SHIM_RDX] = a1;
+        g[SHIM_R10] = AT_EMPTY_PATH;
+        g[SHIM_RAX] = 262; /* newfstatat */
+        break;
+    case 2:  /* open(path, flags, mode) */
+        g[SHIM_RDI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RSI] = a0;
+        g[SHIM_RDX] = a1;
+        g[SHIM_R10] = a2;
+        g[SHIM_RAX] = 257; /* openat */
+        break;
+    case 85: /* creat(path, mode) */
+        g[SHIM_RDI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RSI] = a0;
+        g[SHIM_RDX] = O_WRONLY | O_CREAT | O_TRUNC;
+        g[SHIM_R10] = a1;
+        g[SHIM_RAX] = 257; /* openat */
+        break;
+    case 86: /* link(old, new) */
+        g[SHIM_RDI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RSI] = a0;
+        g[SHIM_RDX] = (unsigned long)AT_FDCWD;
+        g[SHIM_R10] = a1;
+        g[SHIM_R8] = 0;
+        g[SHIM_RAX] = 265; /* linkat */
+        break;
+    case 88: /* symlink(target, linkpath) */
+        g[SHIM_RDI] = a0;
+        g[SHIM_RSI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RDX] = a1;
+        g[SHIM_RAX] = 266; /* symlinkat */
+        break;
+    case 89: /* readlink(path, buf, size) */
+        g[SHIM_RDI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RSI] = a0;
+        g[SHIM_RDX] = a1;
+        g[SHIM_R10] = a2;
+        g[SHIM_RAX] = 267; /* readlinkat */
+        break;
+    case 133: /* mknod(path, mode, dev) */
+        g[SHIM_RDI] = (unsigned long)AT_FDCWD;
+        g[SHIM_RSI] = a0;
+        g[SHIM_RDX] = a1;
+        g[SHIM_R10] = a2;
+        g[SHIM_RAX] = 259; /* mknodat */
+        break;
+    default:
+        return 0;
+    }
+    g[SHIM_RIP] -= 2; /* re-execute the two-byte syscall instruction */
+    return 1;
+}
+#else
+static int shim_translate(shim_ucontext_t *uc, int nr)
+{
+    (void)uc;
+    (void)nr;
+    return 0;
+}
+#endif
+
 /*
  * SECCOMP_RET_TRAP delivers SIGSYS with SYS_SECCOMP and the instruction
- * pointer at the syscall.  Put -ENOSYS in the return register and return; the
- * kernel resumes the caller with the fallback errno.  Any other SIGSYS is not
- * ours, so keep the default fatal behaviour.
+ * pointer at the syscall.  Translate a legacy path call to its *at variant, or
+ * put -ENOSYS in the return register; the kernel resumes the caller with the
+ * fallback errno.  Any other SIGSYS is not ours, so keep the default fatal
+ * behaviour.
  */
 static void shim_sigsys(int signo, void *info, void *context)
 {
     int code = info ? *(int *)((char *)info + 8) : -1;
+    int nr = info ? *(int *)((char *)info + 24) : -1;
     if (signo == SIGSYS && code == SYS_SECCOMP && context) {
+        if (shim_translate((shim_ucontext_t *)context, nr)) {
+            shim_log("sigsys", "seccomp -> *at translation");
+            return;
+        }
         shim_log("sigsys", "seccomp -> ENOSYS");
         ((shim_ucontext_t *)context)->SHIM_RETURN_REG =
             (unsigned long)-ENOSYS;

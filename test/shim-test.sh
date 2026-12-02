@@ -162,6 +162,18 @@ else
     expect_contains "$out" 'pidfd_open=-1 errno=38' 'the second trap is not fatal'
 fi
 
+begin 'x86_64 legacy path calls are translated to *at syscalls'
+out=$(LD_PRELOAD="$SHIM" "$WORK/sigsys-probe" --legacy 2>&1)
+status=$?
+if [[ $status == 77 ]]; then
+    printf 'SKIP: %s\n' "$out"
+else
+    expect_status 0 "$status" 'the legacy probe survives the traps'
+    expect_contains "$out" 'access=0 errno=0' 'access is translated to faccessat'
+    expect_contains "$out" 'stat=0 errno=0' 'stat is translated to newfstatat'
+    expect_contains "$out" 'mkdir=0 errno=0' 'mkdir is translated to mkdirat'
+fi
+
 # ------------------------------------------------------------------- result --
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

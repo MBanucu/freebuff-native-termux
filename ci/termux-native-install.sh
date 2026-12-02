@@ -15,8 +15,10 @@
 # FREEBUFF_RELEASE_CACHE_ONLY=1, and leaves curl/wget/pkg untouched: the device
 # only runs dpkg and the installer's local checks.  It then runs
 # `freebuff-native --download`, which installs the glibc runtime and the
-# freebuff release, and finishes with the installer's own `--check`.  The final
-# line is the marker the wrapper requires.
+# freebuff release, and finishes with the installer's own `--check`.  On x86_64
+# it also patches the glibc loader's early `access` call for the app seccomp
+# policy and runs the exact app-like `freebuff --version`; that check must pass
+# before the final line, which is the marker the wrapper requires.
 
 set -euo pipefail
 
@@ -37,6 +39,86 @@ CACHE=$TMPDIR/freebuff-native
 export PATH="$PREFIX/bin:/system/bin:/system/xbin"
 export LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-$PREFIX/lib}
 export DEBIAN_FRONTEND=noninteractive
+
+# Android's x86_64 app seccomp policy traps access(2) with SECCOMP_RET_TRAP.
+# Termux's glibc loader calls access("/etc/ld.so.preload") before it processes
+# LD_PRELOAD, so a process started by the Termux app (RUN_COMMAND) dies before
+# the spawn/SIGSYS shim's constructors run.  aarch64 glibc uses faccessat and is
+# unaffected.  Rewrite the loader's __access to faccessat at the fixed 24-byte
+# site; the error path immediately after it is untouched.  Both hashes are
+# pinned, so a different loader fails closed instead of shipping a guess.
+X86_64_LOADER=ld-linux-x86-64.so.2
+X86_64_LOADER_SHA256=34f2963710e5606e3598f00f16d5efb37b00d68b4d73bc45ac5ae1accc72a7f6
+X86_64_LOADER_PATCHED_SHA256=ad6da47720793cdb5008934d4cd5c480a9673692d39e9b15d1ba63a878cc5b2d
+X86_64_LOADER_PATCH_OFFSET=$((0x274d0))
+# endbr64; mov %esi,%edx; mov %rdi,%rsi; push $-100; pop %rdi; mov $269,%eax;
+# syscall; test %eax,%eax; js <error>; ret
+X86_64_LOADER_PATCH='\0363\0017\0036\0372\0211\0362\0110\0211\0376\0152\0234\0137\0270\0015\0001\0000\0000\0017\0005\0205\0300\0170\0001\0303'
+
+sha256_of() { # file
+    local out
+    out=$(sha256sum "$1") || return 1
+    printf '%s\n' "${out%% *}"
+}
+
+# Patch a copy, verify the exact patched digest, then rename it over the loader
+# atomically.  A re-run accepts the patched digest and does nothing.
+patch_x86_64_loader() {
+    local loader=$PREFIX/glibc/lib/$X86_64_LOADER
+    local tmp=$loader.patched got
+
+    [ "$(uname -m)" = x86_64 ] || return 0
+    echo "== patch the x86_64 glibc loader for the app seccomp policy"
+    if [ ! -f "$loader" ]; then
+        echo "NATIVE INSTALL BLOCKED: missing glibc loader $loader"
+        return 10
+    fi
+    got=$(sha256_of "$loader") || {
+        echo "NATIVE INSTALL BLOCKED: cannot hash $loader"
+        return 10
+    }
+    if [ "$got" = "$X86_64_LOADER_PATCHED_SHA256" ]; then
+        echo "x86_64 glibc loader already patched ($got)"
+        return 0
+    fi
+    if [ "$got" != "$X86_64_LOADER_SHA256" ]; then
+        echo "NATIVE INSTALL BLOCKED: $loader has sha256 $got, expected $X86_64_LOADER_SHA256 (or the patched $X86_64_LOADER_PATCHED_SHA256)"
+        return 10
+    fi
+    rm -f "$tmp"
+    if ! cp -f "$loader" "$tmp"; then
+        echo "NATIVE INSTALL BLOCKED: cannot copy $loader"
+        return 10
+    fi
+    if ! printf '%b' "$X86_64_LOADER_PATCH" |
+            dd of="$tmp" bs=1 seek="$X86_64_LOADER_PATCH_OFFSET" \
+                conv=notrunc status=none; then
+        rm -f "$tmp"
+        echo "NATIVE INSTALL BLOCKED: cannot write the loader patch to $loader"
+        return 10
+    fi
+    got=$(sha256_of "$tmp") || {
+        rm -f "$tmp"
+        echo "NATIVE INSTALL BLOCKED: cannot hash the patched loader"
+        return 10
+    }
+    if [ "$got" != "$X86_64_LOADER_PATCHED_SHA256" ]; then
+        rm -f "$tmp"
+        echo "NATIVE INSTALL BLOCKED: the patched loader has sha256 $got, expected $X86_64_LOADER_PATCHED_SHA256"
+        return 10
+    fi
+    chmod 700 "$tmp" || {
+        rm -f "$tmp"
+        echo "NATIVE INSTALL BLOCKED: cannot set the loader mode"
+        return 10
+    }
+    if ! mv -f "$tmp" "$loader"; then
+        rm -f "$tmp"
+        echo "NATIVE INSTALL BLOCKED: cannot replace $loader"
+        return 10
+    fi
+    echo "x86_64 glibc loader patched ($got)"
+}
 
 if [ -n "${1:-}" ]; then
     echo "== dpkg -i $1"
@@ -124,18 +206,28 @@ if ! freebuff-native --check; then
     exit 5
 fi
 
-# The app runs its check with Termux's own environment, whose PATH is only
-# $PREFIX/bin (no /system/bin).  Reproduce that here so a status-card failure
-# names the exact command: this diagnostic is non-fatal, the marker and the
-# installer's own check above remain the gate.
+if ! patch_x86_64_loader; then
+    exit 10
+fi
+
+# The app runs its status check with Termux's own environment, whose PATH is
+# only $PREFIX/bin (no /system/bin), and under the app seccomp policy.
+# Reproduce that exact command; the UI's status card requires Installed, so a
+# failure must fail the native step instead of surfacing later as an opaque
+# assertion.
 echo "== app-like check environment"
-(
+app_rc=0
+app_out=$(
     export PATH="$PREFIX/bin"
     unset LD_LIBRARY_PATH LD_PRELOAD
-    echo "timeout=$(command -v timeout || echo missing)"
-    echo "freebuff=$(command -v freebuff || echo missing)"
-    if out=$(timeout 20 freebuff --version </dev/null 2>&1); then rc=0; else rc=$?; fi
-    echo "freebuff --version rc=$rc out=$out"
-) || true
+    echo "timeout=$(command -v timeout || echo missing)" >&2
+    echo "freebuff=$(command -v freebuff || echo missing)" >&2
+    timeout 20 freebuff --version </dev/null 2>&1
+) || app_rc=$?
+echo "freebuff --version rc=$app_rc out=$app_out"
+if [ "$app_rc" -ne 0 ]; then
+    echo "NATIVE INSTALL BLOCKED: the app-like freebuff --version failed (exit $app_rc)"
+    exit 11
+fi
 
 echo "NATIVE INSTALL COMPLETE"

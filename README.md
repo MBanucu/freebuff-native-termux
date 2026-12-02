@@ -107,7 +107,15 @@ AVX2/BMI2 and the emulator's default CPU model exposes only AVX, which made
 `adb shell` worked.  The job builds `shim/freebuff-spawn-shim.c` on the host,
 installs it before `--download` (the installer keeps a present shim), and the
 shim's `SIGSYS` handler returns `ENOSYS` for `SYS_SECCOMP` traps so Bun's
-fallback path runs.  The step must end with
+fallback path runs.  The x86_64 policy also traps the legacy path calls glibc
+and Bun still issue (`access`, `mkdir`, `stat`, ...).  `access` is special: the
+glibc loader calls it before any `LD_PRELOAD` constructor runs, so the job
+rewrites the loader's pinned `__access` site to `faccessat` after checking the
+published SHA-256, and the shim rewrites the remaining trapped calls to their
+`*at` equivalents.  aarch64 uses those calls already and is untouched.  The
+app-like `freebuff --version` is part of the gate: the remote install reproduces
+the app's `PATH` and seccomp context, and a nonzero result fails the native step
+before the UI suite.  The step must end with
 `NATIVE INSTALL COMPLETE` *and* `freebuff-native --check` exit 0; only then does
 `native-check.txt` say
 `status=complete` and `reason=freebuff-native --check exited 0`, with the
@@ -325,6 +333,17 @@ while succeeding under `adb shell`. The shim installs a handler that writes
 `SIGSYS` stays fatal. A host test proves the trap conversion with a
 `SECCOMP_RET_TRAP` filter, and `freebuff 0.2.38 --version` runs through the
 loader under the same filter.
+
+The x86_64 app policy is stricter than aarch64: it also traps the legacy
+`access`, `mkdir`, `stat`, `unlink`, `rename` and related path syscalls. The
+shim rewrites those to `faccessat`, `mkdirat`, `newfstatat`, `unlinkat`,
+`renameat`, and so on in the signal frame, so the kernel re-executes the call.
+One call cannot be fixed from the shim: Termux's glibc loader checks
+`/etc/ld.so.preload` with `access(2)` before it maps any `LD_PRELOAD` object.
+The e2e therefore patches that one 24-byte `__access` site in the pinned glibc
+2.44 loader to `faccessat` (offset `0x274d0`) after verifying both the published
+and patched SHA-256; a different loader fails closed. `freebuff` itself,
+aarch64, and the release gate are unchanged.
 
 - Shell, git and code search work natively now. Verified by driving the broker
   entry by hand (protocol file `{"ok":true,"exitCode":0}`) and by

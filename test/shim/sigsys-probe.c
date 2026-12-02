@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -54,6 +55,17 @@ int main(int argc, char **argv)
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_pidfd_open, 0, 1),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+#if defined(__x86_64__)
+        /* The legacy path calls the x86_64 shim translates to *at variants. */
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_access, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_stat, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_mkdir, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_rmdir, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+#endif
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
     };
     struct sock_fprog program = {
@@ -61,6 +73,13 @@ int main(int argc, char **argv)
         .filter = filter,
     };
     long rc;
+
+#if !defined(__x86_64__)
+    if (argc > 1 && strcmp(argv[1], "--legacy") == 0) {
+        puts("SKIP: legacy *at translation is x86_64-only");
+        return 77;
+    }
+#endif
 
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 ||
         prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) != 0) {
@@ -90,6 +109,31 @@ int main(int argc, char **argv)
     errno = 0;
     rc = syscall(SYS_pidfd_open, getpid(), 0);
     printf("pidfd_open=%ld errno=%d\n", rc, errno);
+
+#if defined(__x86_64__)
+    if (argc > 1 && strcmp(argv[1], "--legacy") == 0) {
+        char dir[64];
+        struct stat st;
+
+        snprintf(dir, sizeof(dir), "/tmp/freebuff-shim-legacy-%ld",
+                 (long)getpid());
+        (void)syscall(SYS_rmdir, dir);
+
+        errno = 0;
+        rc = syscall(SYS_access, "/", F_OK);
+        printf("access=%ld errno=%d\n", rc, errno);
+
+        errno = 0;
+        rc = syscall(SYS_stat, ".", &st);
+        printf("stat=%ld errno=%d\n", rc, errno);
+
+        errno = 0;
+        rc = syscall(SYS_mkdir, dir, 0700);
+        printf("mkdir=%ld errno=%d\n", rc, errno);
+
+        (void)syscall(SYS_rmdir, dir);
+    }
+#endif
 
     return 0;
 }
