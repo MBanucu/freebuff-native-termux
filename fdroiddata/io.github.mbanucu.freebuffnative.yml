@@ -60,7 +60,7 @@ Builds:
 
   - versionName: 0.3.0
     versionCode: 3
-    commit: 79975bcd182928c8f9427b61a0fa7bab66531638
+    commit: 83137512a3f75607564b7a371a9f2ddee21f55f6
     subdir: android
     gradle:
       - yes
