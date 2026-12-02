@@ -29,8 +29,11 @@ Description: |-
   Requirements: Termux from F-Droid or GitHub (not Google Play), Android 7.0 or
   newer, about 540 MB of free space, and a connection for the first setup.
 
-  The app has no internet permission, no analytics, no accounts and no
-  background work. It talks to Termux, and only when you press a button.
+  The app requests INTERNET only for a loopback socket that carries a running
+  command's output back to its page. Nothing leaves the device: no remote host
+  is contacted and there are no analytics, accounts or background work. It
+  talks to Termux, and only when you press a button; the download itself is
+  performed by Termux.
 
   The package source, installer, shim and issue notes are at
   https://github.com/MBanucu/freebuff-native-termux (GPL-3.0-or-later).
@@ -76,14 +79,16 @@ MaintainerNotes: |-
   40-character hash in `Builds.commit`: fdroiddata expects a hash there, not a
   tag.
 
-  The app declares no INTERNET permission; the download the consent page
-  describes is performed by Termux, not by this app. If a reviewer reads the
-  permission list, that is why.
+  The app declares INTERNET only for the loopback socket that carries a running
+  command's output back to the page; no remote host is contacted and nothing
+  leaves the device. The download the consent page describes is performed by
+  Termux, not by this app. If a reviewer reads the permission list, that is
+  why.
 
-  The runtime dependencies are io.github.mbanucu:termux-setup-framework:0.3.0
+  The runtime dependencies are io.github.mbanucu:termux-setup-framework:0.3.1
   (GPL-3.0-or-later), which owns the shared Overview/Setup/Tools/Help/About
   navigation shell, the consent/run/result/uninstall screens, the preflight and
-  the Termux transport, and brings
+  the Termux transport, replays the streamed PTY on the result page, and brings
   io.github.mbanucu:termux-run-command:0.1.0 and
   io.github.mbanucu:termux-result:0.1.0 (MIT) transitively, the extracted
   Termux RUN_COMMAND integration published from MBanucu/termux-adb-bridge

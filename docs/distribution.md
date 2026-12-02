@@ -131,8 +131,10 @@ and published. The 0.2.0 submission was closed and is not being resubmitted:
   commands, plus the precedent of Nix-on-Droid downloading its runtime outside
   F-Droid.
 
-The app has no `INTERNET` permission. Nothing in it can download anything; the
-installer in Termux does the work, visibly. The APK's runtime dependencies are
+The app's `INTERNET` permission is used only for the framework's loopback
+live-output socket, which carries a running command's output back to the page.
+No remote host is contacted and nothing leaves the device; the installer in
+Termux performs the download, visibly. The APK's runtime dependencies are
 the shared `termux-setup-framework` and the Termux modules it brings
 (`termux-run-command`, `termux-result`), plus `android-accessible-terminal`;
 only AndroidX and UI Automator are `androidTest`-only.

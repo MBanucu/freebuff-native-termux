@@ -80,8 +80,15 @@ if manifest is not None:
     permissions = [p.get(NS + "name") for p in manifest.findall("uses-permission")]
     check("com.termux.permission.RUN_COMMAND" in permissions,
           "the manifest asks for Termux's RUN_COMMAND permission", permissions)
-    check("android.permission.INTERNET" not in permissions,
-          "the manifest asks for no internet permission", permissions)
+    check("android.permission.INTERNET" in permissions,
+          "the manifest asks for INTERNET only for the loopback output socket",
+          permissions)
+    check(set(permissions) == {
+              "com.termux.permission.RUN_COMMAND",
+              "android.permission.INTERNET",
+          },
+          "the manifest asks for RUN_COMMAND and the loopback INTERNET, nothing else",
+          permissions)
 
     queries = manifest.find("queries")
     packages = [] if queries is None else [
@@ -200,8 +207,8 @@ for artifact in runtime_modules:
 check(catalog_version("android-accessible-terminal") == "0.3.2",
       "the result terminal is pinned to AAT 0.3.2",
       catalog_version("android-accessible-terminal"))
-check(catalog_version("termux-setup-framework") == "0.3.0",
-      "the shared screens and transport are pinned to the framework 0.3.0",
+check(catalog_version("termux-setup-framework") == "0.3.1",
+      "the shared screens and transport are pinned to the framework 0.3.1",
       catalog_version("termux-setup-framework"))
 
 runtime = [line.strip() for line in gradle.splitlines()
