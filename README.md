@@ -34,7 +34,7 @@ upstream binary, on the Android kernel, with no proot and no ptrace.
 
 ## Android setup app
 
-The F-Droid companion app, `freebuff-termux-setup`, lives in `android/`. On Termux, build it with:
+The F-Droid companion app, `freebuff-termux-setup` (0.2.0), lives in `android/`. On Termux, build it with:
 
 ```bash
 tools/termux-build.sh assembleDebug assembleDebugAndroidTest

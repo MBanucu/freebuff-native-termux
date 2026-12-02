@@ -5,13 +5,14 @@ the only shape an F-Droid listing can take: a small app that
 detects Termux, explains the download, asks for consent, and hands one command
 to Termux through `RUN_COMMAND`.
 
-**Status: builds and runs.** CI compiles the APK and the test APK; the
-instrumentation test has run on an aarch64 device against a real Termux, and the
-screenshots in `fastlane/` come from that run. Post-merge CI also runs the
-home/consent, result-terminal and denied-permission tests on an API 35 x86_64
-emulator and attempts the native install check there. What remains before an F-Droid submission is
-F-Droid's own buildserver run, a tagged release and the `fdroiddata` merge
-request; a local `fdroid build` of the AGP 9.5.2 / Gradle 9.9.2 line has already
+**Status: builds and runs; 0.2.0 is the current app version.** CI compiles the
+APK and the test APK; the instrumentation test has run on an aarch64 device
+against a real Termux, and the screenshots in `fastlane/` come from that run.
+Post-merge CI also runs the home/consent, result-terminal and denied-permission
+tests on an API 35 x86_64 emulator and attempts the native install check there.
+What remains before an F-Droid submission is F-Droid's own buildserver run, a
+tagged `android-v0.2.0` release and the `fdroiddata` merge request; a local
+`fdroid build` of the AGP 9.5.2 / Gradle 9.9.2 line has already
 passed ([docs/fdroid-verification.md](../docs/fdroid-verification.md)), but that
 measurement predates the Maven Central dependency described below and needs
 re-measuring.

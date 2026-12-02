@@ -1,0 +1,4 @@
+The home, consent, run, result and uninstall screens now come from the shared
+setup framework, with the Termux preflight and status on one page. Check output
+that uses only line feeds now renders on separate lines instead of a staircase
+in the result terminal.
