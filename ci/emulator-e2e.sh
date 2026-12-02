@@ -635,6 +635,64 @@ install_app() {
         || { cat "$OUT/pm-grant.txt" >&2; die "pm grant $PERMISSION failed"; }
 }
 
+diagnose_app_context() {
+    cat > "$OUT/ci-app-context.sh" <<'EOF'
+#!/data/data/com.termux/files/usr/bin/bash
+exec > "$HOME/app-context.txt" 2>&1
+set +e
+echo "uid=$(id -u)"
+echo "HOME=$HOME"
+echo "PATH=$PATH"
+echo "LD_PRELOAD=${LD_PRELOAD:-unset}"
+echo "FREEBUFF_SHIM_LOG=${FREEBUFF_SHIM_LOG:-unset}"
+echo "== shim"
+ls -l "$HOME/.config/manicode/freebuff-spawn-shim.so"
+echo "== default version"
+timeout 20 freebuff --version
+echo "rc=$?"
+echo "== version with log"
+rm -f "$HOME/shim.log"
+FREEBUFF_SHIM_LOG="$HOME/shim.log" timeout 20 freebuff --version
+echo "rc=$?"
+echo "== shim log"
+cat "$HOME/shim.log" 2>/dev/null
+echo "== loader resolution"
+rm -f "$HOME/lddebug.txt"
+LD_DEBUG=libs FREEBUFF_SHIM_LOG="$HOME/shim.log" timeout 20 freebuff --version >/dev/null 2>"$HOME/lddebug.txt"
+echo "rc=$?"
+grep -i 'freebuff-spawn-shim' "$HOME/lddebug.txt" | head -10
+echo "== direct loader"
+LD_PRELOAD="$HOME/.config/manicode/freebuff-spawn-shim.so" FREEBUFF_SHIM_LOG="$HOME/shim.log" \
+    timeout 20 "$PREFIX/glibc/lib/ld-linux-x86-64.so.2" --library-path "$PREFIX/glibc/lib" \
+    "$HOME/.config/manicode/freebuff" --version
+echo "rc=$?"
+echo "== shim log after direct"
+cat "$HOME/shim.log" 2>/dev/null
+EOF
+    push_termux_file "$OUT/ci-app-context.sh" "$TERMUX_HOME/ci-app-context.sh"
+    adb -s "$SERIAL" root > "$OUT/adb-root.txt" 2>&1 || true
+    adb -s "$SERIAL" wait-for-device >/dev/null 2>&1 || true
+    adb -s "$SERIAL" shell am start-foreground-service \
+        -n com.termux/com.termux.app.RunCommandService \
+        -a com.termux.RUN_COMMAND \
+        --es com.termux.RUN_COMMAND_PATH "$TERMUX_PREFIX/bin/bash" \
+        --esa com.termux.RUN_COMMAND_ARGUMENTS "-lc,$TERMUX_HOME/ci-app-context.sh" \
+        --es com.termux.RUN_COMMAND_WORKDIR "$TERMUX_HOME" \
+        --es com.termux.RUN_COMMAND_RUNNER app-shell \
+        > "$OUT/app-context-start.txt" 2>&1 || true
+    local i
+    for i in $(seq 1 60); do
+        if adb -s "$SERIAL" shell run-as "$TERMUX_PACKAGE" test -s \
+                "$TERMUX_HOME/app-context.txt" >/dev/null 2>&1; then
+            break
+        fi
+        sleep 1
+    done
+    adb -s "$SERIAL" exec-out run-as "$TERMUX_PACKAGE" \
+        cat "$TERMUX_HOME/app-context.txt" > "$OUT/app-context.txt" 2>/dev/null || true
+    [ -s "$OUT/app-context.txt" ] || rm -f "$OUT/app-context.txt"
+}
+
 record_native_status() { # status reason [seconds] [cache]
     {
         printf 'status=%s\nreason=%s\n' "$1" "$2"
@@ -792,6 +850,7 @@ main() {
     if [ "$NATIVE_READY" -eq 1 ]; then
         record_native_status complete "$NATIVE_REASON" "$NATIVE_SECONDS" \
             "${NATIVE_PAYLOAD_CACHE:-unknown}"
+        diagnose_app_context || true
     else
         record_native_status skipped "$NATIVE_REASON"
     fi
