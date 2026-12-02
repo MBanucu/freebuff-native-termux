@@ -9,7 +9,7 @@ why "get it on F-Droid" cannot mean "get the .deb on F-Droid".
 | Signed APT repository (GitHub Pages) | `pkg install freebuff-repo && pkg install freebuff-native` | live, both architectures, updates through `pkg` |
 | Release debs | `pkg install ./freebuff-native_<version>_<arch>.deb` | live on `v1.1.0` |
 | TUR | `pkg install freebuff-native` after `tur-repo` | recipe draft in `tur/`, request open at termux-user-repository/tur#3109 |
-| F-Droid | install an app, then set up Termux | app 0.2.0 built and tested on a device, ready for `android-v0.2.0`; !58019 passed CI but was closed on 2026-11-19; a local `fdroid build` of the 9.5.2 line passes ([verification](fdroid-verification.md)) |
+| F-Droid | install an app, then set up Termux | app 0.2.0, tagged `android-v0.2.0` at `35666ef` and submitted as [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) with a green pipeline; review open; a local `fdroid build` of the 9.5.2 line passes ([verification](fdroid-verification.md)) |
 | Upstream docs | a Termux line in freebuff's docs | comment on CodebuffAI/freebuff#1688; no PR yet |
 
 ## APT repository
@@ -93,30 +93,38 @@ the download budget and sources on the consent page, sends one command through
 `RUN_COMMAND`, and reports `--check` output on the shared result screen with a
 read-only terminal and copy.
 
-Before a submission:
+The 0.2.0 app is tagged and submitted; the review is still open:
 
-- ~~build it and run it on a device~~: CI compiles it, and `test/android-e2e.py`
-  runs the instrumentation tests against a real Termux, including the shared
-  home/preflight, consent page, real check result and the result terminal's
-  copy path;
-- ~~add screenshots~~: the e2e run records the flow with screenstream and can
-  still write the fastlane stills (`--screenshots`);
-- tag the release: `android-v0.2.0` once this release PR merges; `android-v0.1.0`
-  is the previous tag;
-- ~~submit~~: merge request <https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58019>
-  passed every job (`fdroid lint`, schema, `fdroid build`, `check apk`) but was
-  closed on 2026-11-19; it needs a fresh request after the next `android-v*` tag.
-  A local `fdroid build` of the 9.5.2 / 9.9.2 line now passes
-  ([fdroid-verification.md](fdroid-verification.md)); F-Droid's own buildserver
-  run and the review are still open;
-- expect the reviewer to ask why this is an app rather than a script — the
+- `android-v0.2.0` points at `35666ef91f2dac2f65ab259ca0fabb4fd87dbf44`; the
+  tag's `android` and `test` runs are green.
+- Merge request
+  [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) is open
+  on `add-io-github-mbanucu-freebuffnative`, head `eb3607f8`, with pipeline
+  [`3140809667`](https://gitlab.com/fdroid/fdroiddata/-/pipelines/3140809667)
+  green. It is not merged yet.
+- The closed predecessor,
+  [!58019](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58019), passed
+  its pipeline but was closed on 2026-11-19 without merging; it is not the
+  current submission.
+- Build and device checks are green: CI compiles the app, and
+  `test/android-e2e.py` runs the instrumentation tests against a real Termux,
+  including the shared home/preflight, consent page, real check result and the
+  result terminal's copy path. The e2e run records the flow with screenstream
+  and can still write the fastlane stills (`--screenshots`).
+- A local `fdroid build` of the 9.5.2 / 9.9.2 line passes
+  ([fdroid-verification.md](fdroid-verification.md)); that measurement predates
+  the 0.2.0 dependency set, so it is toolchain evidence, not a hash for this
+  tree.
+- Expect the reviewer to ask why this is an app rather than a script — the
   answer is consent, detection, status, and recovery when Termux blocks
   commands, plus the precedent of Nix-on-Droid downloading its runtime outside
   F-Droid.
 
 The app has no `INTERNET` permission. Nothing in it can download anything; the
-installer in Termux does the work, visibly. The APK also has no library
-dependencies: AndroidX and UI Automator are `androidTest` only.
+installer in Termux does the work, visibly. The APK's runtime dependencies are
+the shared `termux-setup-framework` and the Termux modules it brings
+(`termux-run-command`, `termux-result`), plus `android-accessible-terminal`;
+only AndroidX and UI Automator are `androidTest`-only.
 
 ## What actually drives adoption
 
