@@ -23,10 +23,16 @@
 #       dpkg never calls pkg or apt.
 #   FREEBUFF_GLIBC_APT_TIMEOUT=SECONDS
 #       per-command pkg/apt budget (default 45 on x86_64, 180 elsewhere).
+#   FREEBUFF_RELEASE_METADATA_FILE=PATH
+#       use a pre-resolved npm metadata file instead of fetching npm
+#   FREEBUFF_RELEASE_CACHE_ONLY=1
+#       never download the release archive; fail if the cached one is missing
+#       or its checksum does not match (used with the pre-seeded CI cache)
 #
 # --download resolves the current release through the npm metadata, verifies the
 # archive's sha256, and installs the binary plus tree-sitter.wasm.  It needs
-# network access; --from remains the offline path.
+# network access unless the two variables above provide the metadata and a
+# verified cache; --from remains the offline import path.
 #
 # The binary is never modified.  It is started *by* the glibc loader, because
 # patching its PT_INTERP with patchelf makes the Bun standalone executable
