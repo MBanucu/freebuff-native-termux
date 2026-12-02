@@ -15,6 +15,87 @@ GLIBC_INDEX_FORMAT=${FREEBUFF_GLIBC_INDEX_FORMAT:-auto}
 # tests and reduced mirrors can lower this with FREEBUFF_GLIBC_MIN_PACKAGES.
 GLIBC_MIN_PACKAGES=${FREEBUFF_GLIBC_MIN_PACKAGES:-100}
 
+# Package-manager method.  auto makes one bounded apt attempt and then installs
+# the deterministic dpkg closure; apt keeps only the apt path for debugging;
+# dpkg never runs pkg or apt.  The x86_64 repository publishes the full closure,
+# so a stuck pkg there must not consume the install budget.
+glibc_method() {
+    case ${FREEBUFF_GLIBC_METHOD:-auto} in
+        auto|apt|dpkg) printf '%s\n' "${FREEBUFF_GLIBC_METHOD:-auto}" ;;
+        *) die "unsupported FREEBUFF_GLIBC_METHOD '${FREEBUFF_GLIBC_METHOD}' (use auto, apt or dpkg)" ;;
+    esac
+}
+
+# Per-command pkg/apt budget in seconds.  x86_64 falls back to dpkg, so it gets
+# a short attempt; aarch64 keeps a larger one for a real device on a slow link.
+glibc_apt_timeout() {
+    local seconds=${FREEBUFF_GLIBC_APT_TIMEOUT:-}
+    if [[ -z $seconds ]]; then
+        if [[ $PKGARCH == x86_64 ]]; then seconds=45; else seconds=180; fi
+    fi
+    if [[ ! $seconds =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+        die "invalid FREEBUFF_GLIBC_APT_TIMEOUT '$seconds' (want seconds, e.g. 45)"
+    fi
+    printf '%s\n' "$seconds"
+}
+
+glibc_failure_file() { printf '%s/glibc-last-failure\n' "$CACHE"; }
+
+# Record the last failed apt stage for --check.  result=timeout distinguishes a
+# killed pkg from a package that is merely absent from the index.
+glibc_record_failure() { # stage command budget exit log
+    local stage=$1 command=$2 budget=$3 rc=$4 logfile=$5 result=failed
+    if ((rc == 124 || rc == 137)); then result=timeout; fi
+    mkdir -p "$CACHE"
+    {
+        printf 'stage=%s\n' "$stage"
+        printf 'command=%s\n' "$command"
+        printf 'result=%s\n' "$result"
+        printf 'budget=%ss\n' "$budget"
+        printf 'exit=%s\n' "$rc"
+        printf 'log=%s\n' "$logfile"
+    } >"$(glibc_failure_file)"
+}
+
+glibc_clear_failure() { rm -f "$(glibc_failure_file)"; }
+
+glibc_log_tail() { # file
+    [[ -s $1 ]] || return 0
+    printf '[!] last lines of %s:\n' "$1" >&2
+    tail -n 20 "$1" >&2 || true
+}
+
+# Run one pkg command with a hard bound and captured output.  GNU timeout puts
+# the command in its own process group and signals that group, then SIGKILLs it
+# after --kill-after, so an apt child or a held lock does not outlive the stage.
+glibc_apt_stage() { # stage logfile command...
+    local stage=$1 logfile=$2 budget rc=0
+    shift 2
+    budget=$(glibc_apt_timeout)
+    mkdir -p "$CACHE"
+    act "glibc apt stage '$stage': $* (budget ${budget}s, log $logfile)"
+    if ! command -v timeout >/dev/null 2>&1; then
+        warn "timeout is not installed; refusing to run '$*' without a bound (install coreutils)"
+        glibc_record_failure "$stage" "$*" "$budget" 127 "$logfile"
+        return 127
+    fi
+    if timeout --kill-after=10s "$budget" "$@" >"$logfile" 2>&1; then
+        ok "glibc apt stage '$stage' finished"
+        return 0
+    else
+        rc=$?
+    fi
+    if ((rc == 124 || rc == 137)); then
+        warn "glibc apt stage '$stage' timed out after ${budget}s: '$*' (log $logfile)"
+        printf '[!] timed out after %ss: %s\n' "$budget" "$*" >>"$logfile"
+    else
+        warn "glibc apt stage '$stage' failed (exit $rc): '$*' (log $logfile)"
+    fi
+    glibc_record_failure "$stage" "$*" "$budget" "$rc" "$logfile"
+    glibc_log_tail "$logfile"
+    return "$rc"
+}
+
 glibc_is_installed() {
     [[ -e $GLIBC_DIR/lib/libc.so.6 ]] || return 1
     [[ -e $GLIBC_DIR/bin/ld.so || -e $GLIBC_DIR/lib/$LOADER ]] || return 1
@@ -169,30 +250,52 @@ resolve_package_closure() {
     done
 }
 
+write_glibc_source() { # src
+    mkdir -p "${1%/*}"
+    printf 'deb %s/ glibc stable\n' "$GLIBC_REPO" >"$1"
+    CHANGED=$((CHANGED + 1))
+}
+
 enable_glibc_repository() {
-    local src=$PREFIX/etc/apt/sources.list.d/glibc.list
+    local src=$PREFIX/etc/apt/sources.list.d/glibc.list rc=0
     if grep -qs 'termux-glibc' "$src"; then
         ok "glibc apt source already present"
         return 0
     fi
     act "adding the glibc apt source"
-    if pkg install -y glibc-repo >/dev/null 2>&1 && grep -qs 'termux-glibc' "$src"; then
-        CHANGED=$((CHANGED + 1))
-        return 0
+    # Do not hide this output: it is the diagnosis for a pkg that never returns.
+    if glibc_apt_stage glibc-repo "$CACHE/glibc-repo.log" pkg install -y glibc-repo; then
+        if grep -qs 'termux-glibc' "$src"; then
+            CHANGED=$((CHANGED + 1))
+            return 0
+        fi
+        warn "glibc-repo installed but did not write $src; writing the source line directly"
+    else
+        rc=$?
     fi
     # glibc-repo ships exactly one file, so writing it is equivalent when the
-    # package cannot be installed (uid 0, stale index, offline mirror).
+    # package cannot be installed (uid 0, stale index, offline mirror).  A
+    # timeout means pkg is wedged; write the source for a later retry, then let
+    # install_glibc fall back to dpkg immediately instead of trying two more
+    # pkg commands.
     warn "glibc-repo package unavailable; writing the source line directly"
-    mkdir -p "${src%/*}"
-    printf 'deb %s/ glibc stable\n' "$GLIBC_REPO" >"$src"
-    CHANGED=$((CHANGED + 1))
+    write_glibc_source "$src"
+    if ((rc == 124 || rc == 137)); then return "$rc"; fi
+    return 0
 }
 
 install_glibc_with_apt() {
-    enable_glibc_repository
+    local rc=0
+    enable_glibc_repository || return $?
     # The new source has no index yet; without this pkg cannot find glibc-runner.
-    pkg update -y >"$CACHE/apt-update.log" 2>&1 || warn "pkg update failed (see $CACHE/apt-update.log)"
-    pkg install -y glibc-runner
+    # A timeout aborts the apt path; an ordinary failure keeps the old behavior
+    # of trying the install anyway, which still produces a useful log.
+    if ! glibc_apt_stage apt-update "$CACHE/apt-update.log" pkg update -y; then
+        rc=$?
+        if ((rc == 124 || rc == 137)); then return "$rc"; fi
+        warn "pkg update failed (see $CACHE/apt-update.log); trying pkg install anyway"
+    fi
+    glibc_apt_stage apt-install "$CACHE/apt-install.log" pkg install -y glibc-runner
 }
 
 # Write the closure's not-yet-installed packages to a list, one per line:
@@ -280,11 +383,59 @@ install_glibc_with_dpkg() {
     install_glibc_packages "$list" "$CACHE/debs"
 }
 
+# The URL --check reports: the variant an auto fetch tries first, or the one an
+# explicit override selected.  Plain is only a fallback for auto.
+glibc_report_index_url() {
+    case $GLIBC_INDEX_FORMAT in
+        plain|none) glibc_index_url plain ;;
+        *)          glibc_index_url gz ;;
+    esac
+}
+
+# Count closure packages whose index version is not installed.  --check must not
+# change anything, so this reads the cached index (the dpkg path caches it) and
+# says so when there is no index to count from instead of downloading one.
+glibc_missing_package_count() {
+    local idx=$CACHE/Packages."$PKGARCH" count=0 pkg ver have
+    if ! glibc_index_is_usable "$idx"; then
+        if glibc_is_installed; then printf '0'; else printf 'unknown (index not cached)'; fi
+        return 0
+    fi
+    while IFS=$'\t' read -r pkg ver _ _; do
+        have=$(dpkg-query -W -f '${Version}' "$pkg" 2>/dev/null || true)
+        if [[ $have != "$ver" ]]; then count=$((count + 1)); fi
+    done < <(resolve_package_closure <(packages_to_tsv "$idx") glibc-runner 2>/dev/null)
+    printf '%s' "$count"
+}
+
+# Read-only status block for --check: method, index, remaining packages, and the
+# last stage that failed (with result=timeout when pkg/apt had to be killed).
+glibc_check_report() {
+    local method url count failure
+    method=$(glibc_method)
+    url=$(glibc_report_index_url)
+    count=$(glibc_missing_package_count)
+    failure=$(glibc_failure_file)
+    log "  glibc method : $method"
+    log "  glibc index  : $url"
+    log "  glibc missing: $count package(s)"
+    if [[ -s $failure ]]; then
+        log "  glibc last failed stage:"
+        while IFS= read -r line; do log "    $line"; done <"$failure"
+    else
+        log "  glibc last failed stage: none"
+    fi
+}
+
 install_glibc() {
-    act "installing the glibc runtime into $GLIBC_DIR"
+    local method
+    method=$(glibc_method)
+    act "installing the glibc runtime into $GLIBC_DIR (method $method)"
     mkdir -p "$CACHE"
-    if ! install_glibc_with_apt; then
-        warn "apt could not install glibc-runner; resolving the closure with dpkg instead"
+    if [[ $method != dpkg ]]; then
+        if ! install_glibc_with_apt; then
+            warn "apt could not install glibc-runner; resolving the closure with dpkg instead"
+        fi
     fi
     # apt failing silently (uid 0, wrong arch) is exactly the case docs/investigation.md hit.
     if ! glibc_is_installed; then
@@ -292,10 +443,12 @@ install_glibc() {
     fi
     glibc_is_installed || die "glibc runtime is still incomplete: $GLIBC_DIR/lib/$LOADER is missing.
     See $CACHE/dpkg.log.  Do not 'fix' this by patching the freebuff binary."
+    glibc_clear_failure
     ok "glibc runtime ready ($GLIBC_DIR)"
 }
 
 ensure_glibc() {
+    if ((CHECK)); then glibc_check_report; fi
     if glibc_is_installed && ((!FORCE)); then
         ok "glibc runtime present ($GLIBC_DIR, loader $LOADER)"
         return 0
@@ -306,7 +459,7 @@ ensure_glibc() {
         return 0
     fi
     if ((DRY_RUN)); then
-        act "would install glibc-runner + glibc into $GLIBC_DIR ($PKGARCH)"
+        act "would install glibc-runner + glibc into $GLIBC_DIR ($PKGARCH, method $(glibc_method))"
         return 0
     fi
     install_glibc

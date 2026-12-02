@@ -16,6 +16,13 @@
 #   ./freebuff-native-termux.sh --from DIR   copy binary/credentials from DIR
 #   ./freebuff-native-termux.sh --download   fetch the official release for this CPU
 #   ./freebuff-native-termux.sh --no-creds   do not copy credentials and settings
+# Environment:
+#   FREEBUFF_GLIBC_METHOD=auto|apt|dpkg
+#       auto (default) makes one bounded pkg/apt attempt, then installs the
+#       dpkg closure; apt keeps only the package-manager path for debugging;
+#       dpkg never calls pkg or apt.
+#   FREEBUFF_GLIBC_APT_TIMEOUT=SECONDS
+#       per-command pkg/apt budget (default 45 on x86_64, 180 elsewhere).
 #
 # --download resolves the current release through the npm metadata, verifies the
 # archive's sha256, and installs the binary plus tree-sitter.wasm.  It needs
