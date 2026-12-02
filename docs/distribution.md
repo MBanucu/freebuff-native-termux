@@ -7,9 +7,9 @@ why "get it on F-Droid" cannot mean "get the .deb on F-Droid".
 | channel | what a user types | state |
 | --- | --- | --- |
 | Signed APT repository (GitHub Pages) | `pkg install freebuff-repo && pkg install freebuff-native` | live, both architectures, updates through `pkg` |
-| Release debs | `pkg install ./freebuff-native_<version>_<arch>.deb` | live on `v1.1.0` |
+| Release debs | `pkg install ./freebuff-native_<version>_<arch>.deb` | live on `v1.2.1` |
 | TUR | `pkg install freebuff-native` after `tur-repo` | recipe draft in `tur/`, request open at termux-user-repository/tur#3109 |
-| F-Droid | install an app, then set up Termux | app 0.3.0 prepared; the 0.2.0 submission [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) had a green pipeline but was closed by the maintainer under the three-month maintenance policy and is not being resubmitted; a local `fdroid build` of the 9.5.2 line passes ([verification](fdroid-verification.md)) |
+| F-Droid | install an app, then set up Termux | the 0.3.0 app is tagged [`android-v0.3.0`](https://github.com/MBanucu/freebuff-native-termux/releases/tag/android-v0.3.0) and published; the 0.2.0 submission [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) had a green pipeline but was closed by the maintainer under the three-month maintenance policy and is not being resubmitted; a local `fdroid build` of the 9.5.2 line passes ([verification](fdroid-verification.md)) |
 | Upstream docs | a Termux line in freebuff's docs | comment on CodebuffAI/freebuff#1688; no PR yet |
 
 ## APT repository
@@ -94,12 +94,19 @@ command through `RUN_COMMAND`, and reports `--check` output on the shared result
 screen with a read-only terminal and copy. The menu footer and About page show
 the packaged app version, the framework version and the recipe's capabilities.
 
-The 0.3.0 app is prepared in this tree. The 0.2.0 submission was closed and is
-not being resubmitted:
+The 0.3.0 app is tagged
+[`android-v0.3.0`](https://github.com/MBanucu/freebuff-native-termux/releases/tag/android-v0.3.0)
+and published. The 0.2.0 submission was closed and is not being resubmitted:
 
 - `android-v0.2.0` points at `35666ef91f2dac2f65ab259ca0fabb4fd87dbf44`; the
-  tag's `android` and `test` runs are green. The 0.3.0 tree is prepared here;
-  `android-v0.3.0`, signing and publishing are manual maintainer steps.
+  tag's `android` and `test` runs are green. `android-v0.3.0` points at
+  `db4f599882a3371aa178f493800e36e0a1edc666`, is
+  [published](https://github.com/MBanucu/freebuff-native-termux/releases/tag/android-v0.3.0),
+  and its signed APK SHA-256 is
+  `17581f0c12eeb260459565dfbce03ccd2353e4bfd81ec8722cf24ddfea55ebbe`; the
+  `android` and `test` gates are green:
+  [46955492602](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46955492602)
+  and [46955492718](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46955492718).
 - Merge request
   [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) was
   opened on `add-io-github-mbanucu-freebuffnative`, head `eb3607f8`, with

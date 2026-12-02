@@ -1,3 +1,3 @@
 The app now uses the shared Overview, Setup, Tools, Help and About pages.
-Open them from the menu, whose footer shows the packaged app version. The new
-Open opencode and Open Termux actions hand off to those apps when you need them.
+Open them from the menu, whose footer shows the packaged app version. Once the
+agent is installed, the Overview's Open freebuff action launches it in Termux.

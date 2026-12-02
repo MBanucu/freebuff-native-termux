@@ -14,8 +14,14 @@ attempts the native install check there.
 The 0.2.0 app was tagged `android-v0.2.0` at `35666ef` and submitted to F-Droid
 as [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) with a
 green pipeline; the maintainer closed that merge request under the three-month
-maintenance policy, so it is not being resubmitted. The 0.3.0 release is
-prepared in this tree; `android-v0.3.0`, signing and publishing remain manual.
+maintenance policy, so it is not being resubmitted. The 0.3.0 app is tagged
+`android-v0.3.0` at `db4f599882a3371aa178f493800e36e0a1edc666` and
+[published](https://github.com/MBanucu/freebuff-native-termux/releases/tag/android-v0.3.0);
+the signed APK SHA-256 is
+`17581f0c12eeb260459565dfbce03ccd2353e4bfd81ec8722cf24ddfea55ebbe`, and the
+`android` and `test` gates are green in runs
+[46955492602](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46955492602)
+and [46955492718](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46955492718).
 A local `fdroid build` of the AGP 9.5.2 / Gradle 9.9.2 line passed
 ([docs/fdroid-verification.md](../docs/fdroid-verification.md)), but that
 measurement predates the Maven Central dependency described below, so it is not

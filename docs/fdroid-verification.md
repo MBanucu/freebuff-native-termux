@@ -240,7 +240,13 @@ still unverified:
   [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) on
   `add-io-github-mbanucu-freebuffnative` with a green pipeline. The maintainer
   closed that merge request under the three-month maintenance policy, so it is
-  not being resubmitted; the 0.3.0 app is prepared but not tagged or published.
+  not being resubmitted. The 0.3.0 app is tagged `android-v0.3.0` at
+  `db4f599882a3371aa178f493800e36e0a1edc666` and published as a GitHub
+  release; its signed APK SHA-256 is
+  `17581f0c12eeb260459565dfbce03ccd2353e4bfd81ec8722cf24ddfea55ebbe`, with the
+  `android` and `test` gates green in runs
+  [46955492602](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46955492602)
+  and [46955492718](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46955492718).
   The first merge request, !58019, passed its pipeline but was closed by
   `linsui` on 2026-11-19 without merging. Its notes are not public without a
   GitLab token, so the reason is not recorded here. It is the closed
