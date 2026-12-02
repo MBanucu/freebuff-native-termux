@@ -279,6 +279,9 @@ def main():
                   "Builds.gradle builds with the wrapper", gradle_value)
 
             prebuild = build.get("prebuild")
+            # fdroiddata's rewritemeta writes a one-item prebuild as a scalar.
+            if isinstance(prebuild, str):
+                prebuild = [prebuild]
             check(prebuild == EXPECTED_PREBUILD,
                   "Builds.prebuild installs the pinned SDK packages", prebuild)
 
