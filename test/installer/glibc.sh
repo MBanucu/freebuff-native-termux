@@ -49,6 +49,33 @@ expect_status 1 $? 'does not resolve the unused alternative'
 expect_eq 'runner-sha' "$(grep '^glibc-runner' "$WORK/tsv" | cut -f4)" \
     'the TSV carries the index SHA256'
 
+begin 'the closure refuses a missing root package'
+cat >"$WORK/Packages.norunner.tsv" <<'TSV'
+glibc	2.44	pool/stable/g/glibc/glibc_2.44_aarch64.deb	glibc-sha	linux-api-headers-glibc
+TSV
+out=$(helper 'PKGARCH=aarch64; resolve_package_closure "$2" glibc-runner' \
+    "$WORK/Packages.norunner.tsv" 2>&1)
+expect_status 1 $? 'a missing glibc-runner is fatal'
+expect_contains "$out" 'glibc-runner' 'the failure names the requested package'
+expect_contains "$out" 'aarch64 index' 'the failure names the index architecture'
+expect_contains "$out" 'refusing an incomplete closure' 'the failure explains the refusal'
+
+begin 'the parser refuses a stanza missing Version, Filename or SHA256'
+for field in Version Filename SHA256; do
+    cat >"$WORK/Packages.malformed" <<'PKG'
+Package: glibc-runner
+Version: 2.0-3
+Filename: pool/stable/g/glibc-runner/glibc-runner_2.0-3_aarch64.deb
+SHA256: runner-sha
+PKG
+    grep -v "^$field: " "$WORK/Packages.malformed" >"$WORK/Packages.malformed.$field"
+    out=$(helper 'PKGARCH=aarch64; packages_to_tsv "$2"' \
+        "$WORK/Packages.malformed.$field" 2>&1)
+    expect_status 1 $? "a missing $field is fatal"
+    expect_contains "$out" "package 'glibc-runner' has no $field" \
+        "the failure names the missing $field"
+done
+
 begin 'the apt budget is bounded and positive'
 out=$(helper 'PKGARCH=x86_64; FREEBUFF_GLIBC_APT_TIMEOUT=0; glibc_apt_timeout' 2>&1)
 expect_status 1 $? 'zero is rejected (GNU timeout treats it as unbounded)'

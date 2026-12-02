@@ -19,12 +19,14 @@ upstream binary, on the Android kernel, with no proot and no ptrace.
 | `tools/termux-build.sh` | first-run Android build on Termux: resolves the SDK, points AGP at the bionic aapt2, runs the wrapper |
 | `docs/termux-build.md` | Termux build notes, toolchain decision and configuration-cache measurements |
 | `test/installer-test.sh` | the installer test runner; cases live in `test/installer/` |
+| `test/host-runtime-test.sh` | the x86_64 host proof: real release archive, published glibc index, closure, extracted loader and `freebuff --version` |
 | `test/shim-test.sh` | behavioural tests for the shim, with two small C fixtures in `test/shim/` |
 | `test/package-test.sh` | builds a package with a throwaway prefix and inspects its contents |
 | `test/repo-test.sh` | apt indexes, checksums, signatures and the setup package |
 | `test/tur-test.sh` | runs the TUR recipe's install step against a throwaway prefix |
 | `.github/workflows/test.yml` | syntax, ShellCheck, tests and packaging on x86_64 and arm64 |
 | `.github/workflows/emulator-e2e.yml` | post-merge x86_64 emulator job: Termux, the package and the app tests |
+| `.github/workflows/host-runtime.yml` | main/PR x86_64 host runtime proof with a version+index-keyed cache |
 | `.github/workflows/android.yml` | PR debug build and `F-Droid metadata`, plus the `Termux smoke build` on the self-hosted phone runner |
 | `.github/workflows/apt-repo.yml` | builds both architectures, signs and publishes the APT repository |
 | `docs/investigation.md` | the investigation: why the released binary cannot run as-is, every step, and what was actually observed on an unrooted device |
@@ -209,6 +211,7 @@ credentials, projects); `dpkg -P` also removes the binary and `tree-sitter.wasm`
 
 ```bash
 bash test/installer-test.sh   # installer: fake Termux prefix, no device needed
+bash test/host-runtime-test.sh  # x86_64 host: real release + glibc index + loader
 bash test/shim-test.sh        # shim: compiles it with the host cc
 bash test/package-test.sh     # .deb: builds and inspects a package, no root
 bash test/repo-test.sh        # apt repo: indexes, Release, signing, freebuff-repo
@@ -237,6 +240,14 @@ glibc loader that asserts the binary it was handed exists, so the suite
 exercises the real installer — shim build, wrapper generation, idempotency,
 `--check`, `--dry-run`, `.bak` behaviour, and the `--download` flow against a
 fake release server — without touching a device or downloading 400 MB.
+
+The host runtime test is the non-emulator x86_64 proof: it resolves the
+published freebuff version and checksum, fetches the same `Packages.gz` index
+the installer uses, resolves the full closure with the installer helpers,
+verifies every deb, extracts them with `dpkg-deb -x` and starts the real binary
+through the extracted loader. It caches only the archive, index and debs under
+`FREEBUFF_HOST_CACHE`; `--require-cache` makes any large download a failure.
+The GitHub workflow runs it on every `main` push and on installer-path PRs.
 
 The package test builds a `.deb` for a throwaway prefix and checks the control
 metadata, the payload paths, that the packed shim is an ELF object, and that the

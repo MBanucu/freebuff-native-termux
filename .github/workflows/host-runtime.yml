@@ -1,0 +1,107 @@
+name: host-runtime
+
+# The host proof for the x86_64 glibc runtime: the published freebuff archive,
+# the published Packages index, the real closure and the extracted loader,
+# without Termux or an emulator. Android keeps emulator-e2e as its proof.
+#
+# It runs on every main push because a changed index or release can break the
+# chain without touching this repository. PRs run it only when an installer
+# path changes, so an unrelated PR does not pay for the ~133 MB payload.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - freebuff-native-termux.sh
+      - lib/common.sh
+      - lib/config.sh
+      - lib/glibc.sh
+      - lib/release.sh
+      - lib/termux.sh
+      - test/fake-termux.sh
+      - test/host-runtime-test.sh
+      - test/installer-test.sh
+      - test/installer/glibc.sh
+      - test/assertions.sh
+      - .github/workflows/host-runtime.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: host-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-runtime:
+    name: x86_64 glibc runtime (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Environment
+        run: |
+          uname -m
+          dpkg-deb --version | head -1
+
+      # Only the npm metadata and the small index are fetched here. The key
+      # covers the freebuff version and the x86_64 index hash, so a changed
+      # release or index gets a fresh cache entry; v1 bumps the recipe.
+      - name: Resolve the cache key
+        id: cache-key
+        env:
+          FREEBUFF_HOST_CACHE: ${{ runner.temp }}/freebuff-host-cache
+        run: |
+          key=$(bash test/host-runtime-test.sh --cache-key)
+          echo "key=$key" >>"$GITHUB_OUTPUT"
+          echo "host cache key: $key"
+
+      # Only the compressed archive, the index and the debs are cached. The
+      # extracted 138 MB binary lives in the proof's temporary directory and is
+      # never saved. On a miss the first run downloads; the second run below
+      # must use these files with --require-cache.
+      - name: Cache the archive, index and debs
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/freebuff-host-cache/freebuff-linux-x64.tar.gz
+            ${{ runner.temp }}/freebuff-host-cache/Packages.x86_64
+            ${{ runner.temp }}/freebuff-host-cache/debs
+          key: ${{ runner.os }}-${{ runner.arch }}-host-runtime-${{ steps.cache-key.outputs.key }}
+
+      # A corrupt or partial cache entry is discarded by the script and fetched
+      # again; the archive and every deb are checksum-verified either way. This
+      # run's log has the versions, sizes and wall time.
+      - name: First proof run (populate the cache on a miss)
+        env:
+          FREEBUFF_HOST_CACHE: ${{ runner.temp }}/freebuff-host-cache
+        run: |
+          start=$SECONDS
+          bash test/host-runtime-test.sh
+          echo "first run wall time: $((SECONDS - start))s"
+          echo "cache hit: ${{ steps.cache.outputs.cache-hit }}"
+
+      # The same job, same disk: the archive and debs restored/saved by the
+      # cache action must be complete and valid, so this run may not download
+      # either of them.
+      - name: Second proof run (cache only)
+        env:
+          FREEBUFF_HOST_CACHE: ${{ runner.temp }}/freebuff-host-cache
+        run: |
+          start=$SECONDS
+          bash test/host-runtime-test.sh --require-cache
+          echo "cache-only run wall time: $((SECONDS - start))s"
+
+      - name: Cache summary
+        if: always()
+        run: |
+          {
+            echo "### host runtime cache"
+            echo ""
+            echo "- key: \`${{ steps.cache-key.outputs.key }}\`"
+            echo "- hit: \`${{ steps.cache.outputs.cache-hit }}\`"
+          } >>"$GITHUB_STEP_SUMMARY"
