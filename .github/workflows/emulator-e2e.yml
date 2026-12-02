@@ -75,23 +75,52 @@ jobs:
       # package that carries the run helper; the APK is the pinned 0.6.2 release
       # (the same SHA is in test/android-e2e.py) and ffmpeg extracts the
       # per-test frames from the MP4. The APK is cached; a corrupt cache entry
-      # is discarded and fetched again.
+      # is discarded and fetched again. The client and its static ffmpeg share
+      # one cache key: bumping either package or the recipe forces a clean miss.
       - name: Cache the screenstream APK
         uses: actions/cache@v6
         with:
           path: ~/.cache/freebuff-native-e2e/screenstream-0.6.2.apk
           key: screenstream-0.6.2-apk
 
+      - name: Cache the screenstream client and static ffmpeg
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/screenstream-client
+          key: screenstream-client-0.6.2-imageio-ffmpeg-0.6.0-${{ runner.os }}-${{ runner.arch }}-v1
+
+      # The imageio-ffmpeg wheel bundles a static ffmpeg; there is no apt
+      # fallback. A cache hit skips pip only when both imports work, so a
+      # partial or stale entry is rebuilt. The bundled binary is symlinked to
+      # $RUNNER_TEMP/bin and rejected unless it lives under the client target,
+      # which proves the wheel's binary is the one the recording uses.
       - name: Install the screenstream client
         run: |
-          python3 -m pip install --target "$RUNNER_TEMP/screenstream-client" \
-            --break-system-packages --no-cache-dir "screenstream-client==0.6.2"
-          echo "PYTHONPATH=$RUNNER_TEMP/screenstream-client${PYTHONPATH:+:$PYTHONPATH}" \
-            >>"$GITHUB_ENV"
-          if ! command -v ffmpeg >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends ffmpeg
+          client="$RUNNER_TEMP/screenstream-client"
+          # A cache hit skips pip; a partial or stale entry is rebuilt.
+          if ! PYTHONPATH="$client" python3 -c \
+              'import imageio_ffmpeg, screenstream_client' >/dev/null 2>&1; then
+            rm -rf "$client"
+            python3 -m pip install --target "$client" \
+              --break-system-packages --no-cache-dir \
+              "screenstream-client==0.6.2" "imageio-ffmpeg==0.6.0"
           fi
+          echo "PYTHONPATH=$client${PYTHONPATH:+:$PYTHONPATH}" >>"$GITHUB_ENV"
+
+          ffmpeg=$(PYTHONPATH="$client" python3 -c \
+            'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')
+          case "$ffmpeg" in
+            "$client"/*) ;;
+            *) echo "expected a bundled ffmpeg under $client, got $ffmpeg" >&2
+               exit 1 ;;
+          esac
+          chmod +x "$ffmpeg"
+          test -x "$ffmpeg"
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -sf "$ffmpeg" "$RUNNER_TEMP/bin/ffmpeg"
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+          echo "SCREENSTREAM_FFMPEG=$RUNNER_TEMP/bin/ffmpeg" >>"$GITHUB_ENV"
+          "$RUNNER_TEMP/bin/ffmpeg" -version | head -n 1
 
       - name: Fetch the screenstream APK
         run: |
