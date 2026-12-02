@@ -27,7 +27,12 @@ final class Scrolling {
 
     private static final String ROOT =
             "io.github.mbanucu.freebuffnative:id/setup_root";
+    private static final String TERMINAL =
+            "io.github.mbanucu.terminal.TerminalView";
     private static final int ATTEMPTS = 4;
+    private static final int DRAG_STEPS = 100;
+    private static final float EDGE_INSET = 0.08f;
+    private static final float TERMINAL_GAP = 0.02f;
 
     private Scrolling() {
     }
@@ -52,7 +57,7 @@ final class Scrolling {
                 // the page but the view emits no scroll-finished event, which
                 // is what the framework's rebuilt pages do.  Check the
                 // selector after every gesture instead of trusting that flag.
-                page.scroll(direction, 0.8f);
+                scroll(device, page, direction);
                 device.waitForIdle();
                 object = device.findObject(selector);
                 if (visible(object)) {
@@ -71,6 +76,71 @@ final class Scrolling {
         }
         object.click();
         device.waitForIdle();
+    }
+
+    /**
+     * Scrolls the page with a drag that starts outside a visible terminal.
+     *
+     * <p>AAT 0.3.3 calls {@code requestDisallowInterceptTouchEvent(true)} when
+     * a gesture starts inside the terminal, so {@link UiObject2#scroll} — whose
+     * gesture starts at the ScrollView centre — only scrolls terminal history
+     * on a result page.  Drag inside the free band above or below the terminal
+     * instead.  The centre gesture remains the fallback for pages without one.
+     */
+    private static void scroll(UiDevice device, UiObject2 page, Direction direction) {
+        Rect bounds = page.getVisibleBounds();
+        Rect terminal = terminal(device, bounds);
+        if (terminal == null) {
+            page.scroll(direction, 0.8f);
+            return;
+        }
+        // Leave the top and bottom of the page alone: an edge drag can be a
+        // system gesture, and the gap keeps the touch clear of the terminal.
+        int edge = Math.max(1, Math.round(bounds.height() * EDGE_INSET));
+        int gap = Math.max(1, Math.round(bounds.height() * TERMINAL_GAP));
+        int top = bounds.top + edge;
+        int bottom = bounds.bottom - edge;
+        int above = Math.min(bottom, terminal.top - gap) - top;
+        int below = bottom - Math.max(top, terminal.bottom + gap);
+        if (above <= 0 && below <= 0) {
+            throw new AssertionError("the terminal leaves no page drag start: page="
+                    + bounds.toShortString() + " terminal=" + terminal.toShortString());
+        }
+        int startY;
+        int endY;
+        if (above > 0 && (below <= 0 || above >= below)) {
+            if (direction == Direction.DOWN) {
+                startY = top + above;
+                endY = top;
+            } else {
+                startY = top;
+                endY = top + above;
+            }
+        } else {
+            int belowTop = bottom - below;
+            if (direction == Direction.DOWN) {
+                startY = bottom;
+                endY = belowTop;
+            } else {
+                startY = belowTop;
+                endY = bottom;
+            }
+        }
+        device.swipe(bounds.centerX(), startY, bounds.centerX(), endY, DRAG_STEPS);
+    }
+
+    /** The visible part of the terminal host view inside the page, or null. */
+    private static Rect terminal(UiDevice device, Rect page) {
+        UiObject2 host = device.findObject(By.clazz(TERMINAL));
+        if (host == null) {
+            return null;
+        }
+        Rect visible = host.getVisibleBounds();
+        if (visible.width() <= 0 || visible.height() <= 0
+                || !Rect.intersects(page, visible)) {
+            return null;
+        }
+        return visible;
     }
 
     /**
