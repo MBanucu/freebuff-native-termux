@@ -196,14 +196,29 @@ reproducible. `android/app/build.gradle.kts` now sets:
   `BuildConfig.java` from the build environment, and the app reads none of it.
 
 The `reproducible release build` job in `.github/workflows/android.yml` runs on
-pushes and manual dispatch, not pull requests. It builds
+pushes and manual dispatch, not pull requests. It waits for `build debug apk`
+(`needs: [metadata, build]`). Both jobs configure
+`gradle/actions/setup-gradle@v6` with the same `workflow-job-context: android`
+and `GRADLE_BUILD_ACTION_CACHE_KEY_JOB: android` cache-key scope, so the release
+job restores the Gradle User Home cache the debug build wrote for the same
+commit, including the dependencies it resolved. When that shared cache is
+writable (the default on main), the release job does not ask Maven Central again
+for the same commit. This is a cache handoff, not an offline build: the first
+cache population and a cache miss still need the network.
+
+The job builds
 `./gradlew --no-daemon --no-build-cache --rerun-tasks clean assembleRelease`
 twice, copies the APK after each run, prints both SHA-256 values and compares
 them with `cmp`; a mismatch fails with
-`::error::release build is not reproducible`. Transient Maven Central 429 and
-dependency-resolution failures are retried up to four times with a growing
-sleep. The **unsigned** release APK is compared because the debug APK carries a
-per-machine debug signature, so its bytes cannot match across machines.
+`::error::release build is not reproducible`. Each build is attempted up to
+eight times, with repository-level retry inside Gradle
+(`-Dorg.gradle.internal.repository.max.retries=8`,
+`-Dorg.gradle.internal.repository.initial.backoff=15000`) and an outer
+exponential backoff of 25 s doubling to a 5-minute cap. That covers transient
+Maven Central 429 responses and dependency-resolution failures without adding a
+third-party mirror. The **unsigned** release APK is compared because the debug
+APK carries a per-machine debug signature, so its bytes cannot match across
+machines.
 
 Run the same check locally from `android/`:
 

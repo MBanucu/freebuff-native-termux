@@ -67,6 +67,11 @@ jobs:
   build:
     name: build debug apk
     runs-on: ubuntu-24.04
+    env:
+      # setup-gradle's Gradle User Home key includes the job id by default.
+      # Both this job and `reproducible` use one cache-key scope so the release
+      # job can restore what the debug build resolved for the same commit.
+      GRADLE_BUILD_ACTION_CACHE_KEY_JOB: android
     steps:
       - uses: actions/checkout@v7
 
@@ -89,8 +94,11 @@ jobs:
           echo "sdk=$sdk" >>"$GITHUB_ENV"
 
       # No version input: setup-gradle uses the committed wrapper, the same
-      # one F-Droid builds with.
+      # one F-Droid builds with.  The shared job context keeps the cache key
+      # aligned with the reproducible release job.
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          workflow-job-context: android
 
       # F-Droid builds with ./gradlew, so CI uses the wrapper too.
       - name: Wrapper
@@ -142,13 +150,27 @@ jobs:
 
   # Two clean builds of the same commit must produce identical bytes.  This is a
   # release gate, not a review gate, so it runs on pushes and manual dispatch,
-  # not on pull requests.  The unsigned release APK is compared because the debug
-  # APK carries a per-machine debug signature.
+  # not on pull requests.  It waits for the debug build so the shared Gradle
+  # User Home cache, including the dependencies resolved for this commit, is
+  # already saved.  That is a cache handoff, not an offline build: a cold cache
+  # still needs the network and the retry loop below.  The unsigned release APK
+  # is compared because the debug APK carries a per-machine debug signature.
   reproducible:
     name: reproducible release build
-    needs: metadata
+    needs: [metadata, build]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
+    # Maven Central rate-limits shared runners.  Retry individual repository
+    # requests inside Gradle as well as the whole clean build below; the outer
+    # loop covers failures that happen before or between those requests.  No
+    # third-party Maven mirror is involved.
+    env:
+      # Same cache-key scope as the `build` job, so this job restores the cache
+      # the debug build just wrote for the same commit.
+      GRADLE_BUILD_ACTION_CACHE_KEY_JOB: android
+      GRADLE_OPTS: >-
+        -Dorg.gradle.internal.repository.max.retries=8
+        -Dorg.gradle.internal.repository.initial.backoff=15000
     steps:
       - uses: actions/checkout@v7
 
@@ -157,8 +179,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # Same cache as the build job: both must resolve the same dependencies.
+      # Restores the Gradle User Home cache written by the `build` job.  Both
+      # jobs use the same cache-key scope and the same commit.
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          workflow-job-context: android
 
       - name: Android SDK
         run: |
@@ -172,17 +197,30 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
+          max_attempts=8
           build() {
             log="$RUNNER_TEMP/assemble-release-$2.log"
-            for attempt in 1 2 3 4; do
+            backoff=25
+            attempt=1
+            while [ "$attempt" -le "$max_attempts" ]; do
               if ./gradlew --no-daemon --no-build-cache --rerun-tasks clean assembleRelease > "$log" 2>&1; then
                 tail -3 "$log"
                 break
               fi
-              echo "::warning::assembleRelease attempt $attempt failed"
+              echo "::warning::assembleRelease attempt $attempt/$max_attempts failed"
               grep -E 'error:|429|Could not (resolve|find)|FAILURE|What went wrong' "$log" | head -15 || true
-              [ "$attempt" -lt 4 ] || { echo "::error::release build failed after 4 attempts"; exit 1; }
-              sleep $((attempt * 25))
+              if [ "$attempt" -eq "$max_attempts" ]; then
+                echo "::error::release build failed after $max_attempts attempts"
+                exit 1
+              fi
+              # 25s, 50s, 100s, 200s, then 5 minutes for every later retry.
+              echo "retrying in ${backoff}s"
+              sleep "$backoff"
+              backoff=$((backoff * 2))
+              if [ "$backoff" -gt 300 ]; then
+                backoff=300
+              fi
+              attempt=$((attempt + 1))
             done
             apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
             cp "$apk" "$1"
