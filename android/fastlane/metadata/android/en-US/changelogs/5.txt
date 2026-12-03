@@ -1,0 +1,5 @@
+The result page fits its output to the content, keeps Copy in the OUTPUT title
+and the menu in the header, and Back returns to Setup. A destructive uninstall
+now asks for confirmation, and Diagnostics can be copied or shared.
+
+The app uses termux-setup-framework 0.3.3 and android-accessible-terminal 0.3.4.

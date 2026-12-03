@@ -2,7 +2,8 @@
 
 `io.github.mbanucu.freebuffnative.yml` is the metadata file for
 [fdroiddata](https://gitlab.com/fdroid/fdroiddata), F-Droid's app repository.
-The 0.3.1 release is published: `android-v0.3.1` points at
+The 0.3.2 metadata is prepared in this repository. The 0.3.1 release is
+published: `android-v0.3.1` points at
 `eb6ab522968cfb710ed92db9d897703daea486e7`, while the recipe still names the
 release-preparation squash `9035a7a052d3bbc040bf30a9d0a7b446db3e94a8`. The
 0.2.0 submission,
@@ -72,6 +73,10 @@ this.
 
 ## State
 
+The 0.3.2 recipe is prepared here. Its `Builds` entry names the full hash of
+the release-preparation commit; after the pull request is squashed, a follow-up
+repoints it at the squashed `main` commit.
+
 The 0.3.1 release is published. `android-v0.3.1` points at
 `eb6ab522968cfb710ed92db9d897703daea486e7`; the recipe's `Builds` entry still
 names the release-preparation squash
@@ -98,7 +103,7 @@ The app's toolchain was checked against a local `fdroid build` before the Maven
 Central dependencies were added: AGP 9.5.2, Gradle 9.9.2 and Build Tools 36.0.0
 built reproducibly from a clean SDK. That measurement predates the `0.1.0`
 Termux integration modules, so it does not cover the APK bytes of the current
-0.3.1 tree; the 0.2.0 submission pipeline built that earlier tree. See
+0.3.2 tree; the 0.2.0 submission pipeline built that earlier tree. See
 [../docs/fdroid-verification.md](../docs/fdroid-verification.md).
 
 ## What fdroiddata's CI insists on
@@ -126,7 +131,7 @@ glab api -X POST /projects/fdroid%2Ffdroiddata/merge_requests/<iid>/pipelines
 
 ## After it is merged
 
-- `fdroid build io.github.mbanucu.freebuffnative:4` reproduces the build locally.
+- `fdroid build io.github.mbanucu.freebuffnative:5` reproduces the build locally.
 - Bump `Builds`, `CurrentVersion` and `CurrentVersionCode` in the YAML together
   with the next `android-v*` tag, and replace `Builds.commit` with that tag's
   commit hash; that is the whole update.
@@ -138,7 +143,8 @@ glab api -X POST /projects/fdroid%2Ffdroiddata/merge_requests/<iid>/pipelines
   versionCode.
 - The tag must exist on GitHub and point at a commit that builds. The 0.2.0
   release used `android-v0.2.0`; `android-v0.3.1` is the published tag for the
-  0.3.1 entry and points at `eb6ab522968cfb710ed92db9d897703daea486e7`. Check
+  0.3.1 entry and points at `eb6ab522968cfb710ed92db9d897703daea486e7`, and
+  `android-v0.3.2` is created for the prepared 0.3.2 entry. Check
   `git ls-remote --tags` before submitting.
 - `Builds.commit` must be a full 40-character commit hash, not the tag name:
   fdroiddata records the tree it reviewed, and a tag can move afterwards. For

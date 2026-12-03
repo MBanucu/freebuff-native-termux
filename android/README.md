@@ -5,7 +5,7 @@ the only shape an F-Droid listing can take: a small app that
 detects Termux, explains the download, asks for consent, and hands one command
 to Termux through `RUN_COMMAND`.
 
-**Status: builds and runs; 0.3.1 is the current app version.** CI compiles the
+**Status: builds and runs; 0.3.2 is the current app version.** CI compiles the
 APK and the test APK; the instrumentation test has run on an aarch64 device
 against a real Termux, and the screenshots in `fastlane/` come from that run.
 Post-merge CI also runs the Overview/Setup/menu, consent, About-version,
@@ -32,6 +32,8 @@ SHA-256 is
 and the `android` and `test` gates are green in runs
 [46998762211](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46998762211)
 and [46998761827](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46998761827).
+The 0.3.2 release is prepared in this tree; `android-v0.3.2`, signing and
+publishing remain manual maintainer steps.
 A local `fdroid build` of the AGP 9.5.2 / Gradle 9.9.2 line passed
 ([docs/fdroid-verification.md](../docs/fdroid-verification.md)), but that
 measurement predates the Maven Central dependency described below, so it is not
