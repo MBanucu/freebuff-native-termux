@@ -207,8 +207,8 @@ for artifact in runtime_modules:
 check(catalog_version("android-accessible-terminal") == "0.3.4",
       "the result terminal is pinned to AAT 0.3.4",
       catalog_version("android-accessible-terminal"))
-check(catalog_version("termux-setup-framework") == "0.3.3",
-      "the shared screens and transport are pinned to the framework 0.3.3",
+check(catalog_version("termux-setup-framework") == "0.3.4",
+      "the shared screens and transport are pinned to the framework 0.3.4",
       catalog_version("termux-setup-framework"))
 
 runtime = [line.strip() for line in gradle.splitlines()

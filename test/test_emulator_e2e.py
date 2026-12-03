@@ -1024,7 +1024,7 @@ class AndroidE2ESkipTests(unittest.TestCase):
                       module.UI_ONLY_CLASSES)
         self.assertIn("SetupFlowTest#dMenuAndAboutShowThePackagedVersionAndRecipe",
                       module.UI_ONLY_CLASSES)
-        self.assertIn("TerminalPaneTest", module.UI_ONLY_CLASSES)
+        self.assertNotIn("TerminalPaneTest", module.UI_ONLY_CLASSES)
         self.assertNotIn("cCheckRendersTheStatusCard", module.UI_ONLY_CLASSES)
 
     def test_without_require_device_a_missing_device_is_a_77(self):

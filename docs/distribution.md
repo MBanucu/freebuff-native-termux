@@ -90,9 +90,11 @@ and has no path for them.
 `android/` builds `freebuff-termux-setup`, a setup companion, not a freebuff
 distribution. It runs the shared `termux-setup-framework` navigation shell and
 preflight, shows the download budget and sources on the consent page, sends one
-command through `RUN_COMMAND`, and reports `--check` output on the shared result
-screen with a read-only terminal and copy. The menu footer and About page show
-the packaged app version, the framework version and the recipe's capabilities.
+command through `RUN_COMMAND`, and reports `--check` on the shared result
+screen as one merged Result card. A status-only check has no raw terminal or
+copy action; install and uninstall results keep the read-only terminal and copy.
+The menu footer and About page show the packaged app version, the framework
+version, and the agent and its capabilities.
 
 The 0.3.2 app is prepared in this tree; 0.3.1 remains the last published app.
 `android-v0.3.2`, signing and publishing are manual maintainer steps. The 0.2.0
@@ -126,8 +128,9 @@ submission was closed and is not being resubmitted:
   current submission.
 - Build and device checks are green: CI compiles the app, and
   `test/android-e2e.py` runs the instrumentation tests against a real Termux,
-  including the shared Overview/Setup pages, consent page, real check result and
-  the result terminal's copy path. The e2e run records the flow with screenstream
+  including the shared Overview/Setup pages, consent page and real check result
+  on the merged Result card. The framework's own instrumentation covers the
+  result terminal and copy path. The e2e run records the flow with screenstream
   and can still write the fastlane stills (`--screenshots`).
 - A local `fdroid build` of the 9.5.2 / 9.9.2 line passes
   ([fdroid-verification.md](fdroid-verification.md)); that measurement predates

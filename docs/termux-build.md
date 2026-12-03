@@ -136,7 +136,7 @@ hard-coded version.
 
 All versions are pinned exactly in `android/gradle/libs.versions.toml`: AGP,
 `compileSdk`/`minSdk`/`targetSdk`, `versionCode`/`versionName`, the shared setup
-framework (`termux-setup-framework` `0.3.3`), the read-only terminal view
+framework (`termux-setup-framework` `0.3.4`), the read-only terminal view
 (`android-accessible-terminal` `0.3.4`), and the four `androidx.test` artifacts
 (`runner`, `rules`, `ext:junit`, `uiautomator`) plus the JVM-only JUnit
 dependency. The framework pins and brings the `io.github.mbanucu` Termux

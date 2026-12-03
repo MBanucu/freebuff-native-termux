@@ -134,10 +134,10 @@ The run is recorded with screenstream: the MP4, `run.json`, the UI
 event/snapshot files and one frame per test are kept in
 `out/emulator/screenstream` and uploaded with the rest of the evidence.  The
 suite includes `SetupFlowTest`, which drives the Overview/Setup/Tools/Help
-pages, the consent screen, the About/version block and a real `--check`, and
-`TerminalPaneTest`, which checks the shared result terminal's accessibility
-rows, copy-all and the absence of an editor.  The test
-runner connects UiAutomation without
+pages, the consent screen, the About/version block and a real `--check` that
+renders the merged Result card.  The shared framework's own instrumentation
+covers the result terminal's accessibility rows, copy-all and the absence of an
+editor.  The test runner connects UiAutomation without
 suppressing screenstream's accessibility recorder; each mark names its clock
 (`ui_marker`, or `device_elapsed` when the control call failed and the test
 process's clock stood in), and a failed mark carries the raw reply or exception.
