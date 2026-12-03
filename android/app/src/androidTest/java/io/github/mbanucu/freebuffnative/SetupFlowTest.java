@@ -130,7 +130,7 @@ public final class SetupFlowTest {
         assertNotNull("diagnostics opens with the Freebuff recipe", diagnostics);
         assertTrue("diagnostics lists the recipe capabilities",
                 diagnostics.getText().contains(
-                        "Capabilities: OPEN_AGENT, PURGE, DIAGNOSTICS"));
+                        "Capabilities: Open agent, Data purge, Diagnostics"));
         Scrolling.click(device, By.text(Pattern.compile("(?i)close")));
         assertTrue("diagnostics closes", device.wait(Until.gone(
                 By.textContains("Recipe: freebuff (freebuff)")), SHORT));
@@ -159,7 +159,8 @@ public final class SetupFlowTest {
         assertNotNull("the Freebuff release is named",
                 device.findObject(By.textContains("136 MB")));
 
-        UiObject2 preview = device.findObject(By.res(FRAMEWORK + "setup_consent_command"));
+        UiObject2 preview = Scrolling.find(
+                device, By.res(FRAMEWORK + "setup_consent_command"));
         assertNotNull("the consent shows the exact command", preview);
         assertEquals("the preview is the recipe's install command",
                 FreebuffAgent.INSTALL_COMMAND, preview.getText());
