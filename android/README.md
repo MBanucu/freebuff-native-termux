@@ -8,9 +8,9 @@ to Termux through `RUN_COMMAND`.
 **Status: builds and runs; 0.3.2 is the current app version.** CI compiles the
 APK and the test APK; the instrumentation test has run on an aarch64 device
 against a real Termux, and the screenshots in `fastlane/` come from that run.
-Post-merge CI also runs the Overview/Setup/menu, consent, About-version,
-result-terminal and denied-permission tests on an API 35 x86_64 emulator and
-attempts the native install check there.
+Post-merge CI also runs the Overview/Setup/menu, consent, About-version, check
+result and denied-permission tests on an API 35 x86_64 emulator and attempts
+the native install check there.
 The 0.2.0 app was tagged `android-v0.2.0` at `35666ef` and submitted to F-Droid
 as [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) with a
 green pipeline; the maintainer closed that merge request under the three-month
@@ -47,8 +47,9 @@ a hash for this tree.
   the full readiness card, install/reinstall, check, uninstall and refresh
   (plus grant/open-settings when Termux blocks commands); Tools has
   diagnostics; Help explains every check and action; About and the menu footer
-  show the packaged app version (`versionName (versionCode)`), the framework
-  version and the Freebuff recipe id and capabilities.
+  show the packaged app version, the framework version, and the Freebuff agent
+  and capabilities (About renders `versionName · build versionCode`; the footer
+  keeps `versionName (versionCode)`).
 - Shows the full download budget on the framework's consent page before
   anything runs: the package (~30 KB), the glibc runtime (~400 MB installed),
   the freebuff release (~136 MB) and the sources it comes from.
@@ -60,10 +61,11 @@ a hash for this tree.
   freebuff-native --download
   ```
 
-- Reports the result of `freebuff-native --check` on the shared result screen:
-  the parsed status card, a read-only terminal with accessibility rows, and
-  "Copy output". The check's installer output is discarded, so only the
-  sanitized `SETUP_*` contract reaches the pane.
+- Reports the result of `freebuff-native --check` as one merged Result card
+  with the parsed status. A check whose capture is only the sanitized `SETUP_*`
+  contract has no raw terminal or copy action; output that adds information
+  stays one tap away behind "Show raw output". Install and uninstall results
+  keep their read-only terminal and "Copy output".
 - Explains Termux's `allow-external-apps` setting in the preflight, including
   the exact line to run inside Termux.
 
@@ -104,7 +106,7 @@ transitively:
 
 | module | version | purpose |
 | --- | --- | --- |
-| `io.github.mbanucu:termux-setup-framework` | `0.3.3` | the `SetupAgent` recipe contract, the Overview/Setup/Tools/Help/About navigation shell, the About version block and contextual help, the consent/run/result/uninstall screens, the Termux preflight, the Termux-backed transport, the diagnostics dialog, the streamed-PTY result replay at the live grid width, and the content-fitted result page with the OUTPUT copy icon and menu |
+| `io.github.mbanucu:termux-setup-framework` | `0.3.4` | the `SetupAgent` recipe contract, the Overview/Setup/Tools/Help/About navigation shell, the day/night palette, the About version and support block, grouped contextual help, the consent/run/result/uninstall screens, the Termux preflight and transport, the diagnostics dialog, the merged status-only check Result card, and the centred 600dp content column with the drawer menu |
 | `io.github.mbanucu:android-accessible-terminal` | `0.3.4` | the read-only result terminal: scrollback, selection copy, accessibility rows, drag-to-scroll history, no IME |
 
 The framework pins and brings `io.github.mbanucu:termux-run-command` and
@@ -153,21 +155,21 @@ python3 test/android-e2e.py --apk android/app/build/outputs/apk/debug/app-debug.
 It installs both APKs, starts a screenstream recording, runs `SetupFlowTest`
 (the Overview page and menu navigation to Setup/Tools/Help, the consent page
 with its sources and exact command, the About page and menu footer checked
-against the app's packaged `versionName`/`versionCode` and the Freebuff recipe,
-and a real RUN_COMMAND check that renders the status card) and
-`TerminalPaneTest` (the result terminal's accessibility rows, read-only pane and
-exact "Copy output"), then revokes the permission and runs
-`DeniedPermissionTest` in a second pass, because revoking kills the app process
-and the runner with it. Every wait is an accessibility event; the UI part takes
-about 20 seconds, while installing the APKs and the recorder dominates the wall
-clock.
+against the app's packaged `versionName`/`versionCode` and the Freebuff agent,
+and a real RUN_COMMAND check that renders the merged Result card), then revokes
+the permission and runs `DeniedPermissionTest` in a second pass, because
+revoking kills the app process and the runner with it. The shared framework's
+own instrumentation covers the result terminal and raw-pane behaviour; this
+suite stays at the app boundary. Every wait is an accessibility event; the UI
+part takes about 20 seconds, while installing the APKs and the recorder
+dominates the wall clock.
 
 The run directory holds the evidence: `screen.mp4`, `run.json`,
 `screen.frames.csv`, the UI recorder's `index.csv`/`events.ndjson`/snapshots,
 and `frames/<test>.png` (the `#` in a test name becomes `_`). The
 instrumentation writes a `ui_marker` mark per test, so `run.json` maps
-`SetupFlowTest#...`/`TerminalPaneTest#...` to the reply's `device_ns`; a failed
-test also gets a `#failed` mark and frame. The permission dialog is a platform
+`SetupFlowTest#...` to the reply's `device_ns`; a failed test also gets a
+`#failed` mark and frame. The permission dialog is a platform
 window, so
 `DeniedPermissionTest` dismisses it through screenstream's `ui_sequence back`
 and only falls back to `UiDevice.pressBack()` when no recording is active; the
@@ -214,7 +216,6 @@ android/
 ├── app/src/main/java/…/FreebuffAgent.java   commands, consent, uninstall and capabilities
 ├── app/src/test/java/…/FreebuffAgentTest.java  device-free recipe validation
 ├── app/src/androidTest/java/…/SetupFlowTest.java  Overview, menu, consent, check and About
-├── app/src/androidTest/java/…/TerminalPaneTest.java  result terminal: rows, read-only, copy
 ├── app/src/androidTest/java/…/DeniedPermissionTest.java  the denial path on Setup
 ├── app/src/androidTest/java/…/Navigation.java  opens a destination through the hamburger menu
 ├── app/src/androidTest/java/…/Scrolling.java  scrolls a shared page before clicking

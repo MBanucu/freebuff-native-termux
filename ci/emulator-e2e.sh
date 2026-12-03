@@ -17,8 +17,9 @@
 # skip; a required timeout is a failure, never a follow-up.  The payloads are
 # pre-seeded on the host (ci/native-preseed.sh) and pushed into Termux's
 # $CACHE, so the device runs no download for the index, the closure or the
-# freebuff archive.  The result-terminal class exercises the shared result
-# screen, copy-all and the accessibility rows on every run.
+# freebuff archive.  The app suite exercises the shared Overview, consent, About
+# and check-result pages; the framework's own instrumentation covers the result
+# terminal's accessibility rows and copy-all.
 #
 # Artifacts are written under $EMULATOR_OUT (default: out/emulator) and
 # uploaded by the workflow on every run: logs, instrumentation output, the
@@ -103,8 +104,8 @@ Usage: bash ci/emulator-e2e.sh [options]
   --apk PATH              app APK (default: the Gradle build output)
   --test-apk PATH         androidTest APK (default: the Gradle build output)
   --skip-native-check     explicitly do not install freebuff-native; run the
-                          UI/consent, result-terminal and denied tests and
-                          record the native check as a skip
+                          UI/consent and About tests and record the native
+                          check as a skip
   --no-build              use the APKs already on disk
   --no-provision          do not install Termux, the package or the app
   --native-timeout SEC    budget for the native install (default: 300)
@@ -861,7 +862,7 @@ main() {
     if [ "$NATIVE_READY" -eq 1 ]; then
         log "ok (including the complete native install check)"
     else
-        log "ok (UI/consent/result-terminal/denied only; the native check was explicitly skipped, not passed)"
+        log "ok (UI/consent/About/denied only; the native check was explicitly skipped, not passed)"
     fi
 }
 

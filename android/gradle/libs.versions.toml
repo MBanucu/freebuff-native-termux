@@ -35,13 +35,12 @@ android-accessible-terminal = "0.3.4"
 # Shared setup framework: the SetupAgent recipe contract, the navigation shell
 # with Overview/Setup/Tools/Help/About, the About version block and contextual
 # help, the consent/run/result/uninstall screens, the Termux preflight and the
-# Termux-backed transport.  0.3.1 replays the streamed PTY on the result page
-# when the host grants INTERNET for the loopback output socket; 0.3.2 shows
-# diagnostics in an AAT pane inside a plain dialog and replays the result at
-# the live grid width after layout; 0.3.3 fits the result output to its content,
-# puts Copy in the OUTPUT title as an icon, and shows the hamburger on the
-# result page.
-termux-setup-framework = "0.3.3"
+# Termux-backed transport.  0.3.4 follows the system dark mode, caps the page at
+# a centred 600dp column, opens the menu as a drawer, groups the contextual help
+# into one info control per card, merges a status-only check into one Result
+# card with no raw pane, and returns a check result to the page that started it.
+# The grouped setup_info_* ids replace the per-row ones; this app uses neither.
+termux-setup-framework = "0.3.4"
 
 # Test-only: the recipe test runs on the JVM, never on a device.
 junit = "4.13.2"

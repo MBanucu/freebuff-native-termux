@@ -7,7 +7,7 @@ This app is the setup companion. It does not contain freebuff and it does not in
 - its shared setup home checks whether Termux is installed and whether this app may run commands in it,
 - it shows exactly what will be downloaded, and how much, on a consent page with the exact command,
 - with your consent, it sends one command to Termux that installs the package and fetches the release,
-- afterwards it can report the state of your install through the installer's own --check on a read-only result screen, with copy,
+- afterwards it can report the state of your install through the installer's own --check on one Result card (install and uninstall results keep the read-only terminal and copy),
 - and it explains how to fix the one Termux setting that blocks commands from other apps.
 
 Requirements:

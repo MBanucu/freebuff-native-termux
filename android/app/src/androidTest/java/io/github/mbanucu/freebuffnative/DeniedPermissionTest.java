@@ -72,9 +72,10 @@ public final class DeniedPermissionTest {
     @Test
     public void asksForThePermissionAndKeepsTheDenialHonest() throws Exception {
         assertNotNull("the preflight names the permission",
-                Scrolling.find(device, By.text("RUN_COMMAND permission")));
+                Scrolling.find(device, By.descContains("RUN_COMMAND permission")));
         assertNotNull("the preflight reports it missing",
-                Scrolling.find(device, By.text("Missing")));
+                Scrolling.find(device,
+                        By.descContains("RUN_COMMAND permission: Missing")));
         assertNotNull("Setup offers Android app settings",
                 Scrolling.find(device, By.res(FRAMEWORK + "setup_open_settings")));
 
@@ -102,15 +103,19 @@ public final class DeniedPermissionTest {
         // controls could still be mid-rebuild.
         assertTrue("Android's permission dialog closes",
                 Boolean.TRUE.equals(device.wait(Until.gone(
-                        By.text(Pattern.compile("(?i)allow"))), 10_000)));
+                        By.pkg("com.android.permissioncontroller")), 10_000)));
         device.waitForIdle();
-        assertTrue("the Setup page refreshes after the denial",
-                device.wait(Until.hasObject(
-                        By.text("Termux is not ready for a command yet.")), 10_000));
         Navigation.assertPage(device, "Setup");
-        assertTrue("the permission is still reported missing",
-                device.wait(Until.hasObject(By.text("Missing")), 10_000));
-        assertNotNull("the denied grant is still offered", waitForGrant(10_000));
+        assertNotNull("the permission is still reported missing",
+                Scrolling.find(device,
+                        By.descContains("RUN_COMMAND permission: Missing")));
+        assertNotNull("the explanation still names the permission",
+                Scrolling.find(device, By.textContains("RUN_COMMAND")));
+        assertNotNull("the page still reports Termux is not ready",
+                Scrolling.find(device,
+                        By.text("Termux is not ready for a command yet.")));
+        assertNotNull("the denied grant is still offered",
+                Scrolling.find(device, By.res(FRAMEWORK + "setup_grant")));
         UiObject2 installAfter = Scrolling.find(
                 device, By.res(FRAMEWORK + "setup_install"));
         UiObject2 checkAfter = Scrolling.find(

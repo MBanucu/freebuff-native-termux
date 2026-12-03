@@ -58,17 +58,15 @@ PACKAGE = "io.github.mbanucu.freebuffnative"
 TEST_PACKAGE = PACKAGE + ".test"
 RUNNER = TEST_PACKAGE + "/" + PACKAGE + ".ScreenstreamTestRunner"
 TEST_CLASS = PACKAGE + ".SetupFlowTest"
-TERMINAL_CLASS = PACKAGE + ".TerminalPaneTest"
 DENIED_CLASS = PACKAGE + ".DeniedPermissionTest"
 # The tests that need no freebuff-native installation: the Overview and
-# consent methods, the menu/About version page and the result-terminal class.
-# They are the fallback when the native download does not fit the hosted job's
-# budget; the native check is then a recorded follow-up, never a pass.
+# consent methods and the menu/About version page.  They are the fallback when
+# the native download does not fit the hosted job's budget; the native check is
+# then a recorded follow-up, never a pass.
 UI_ONLY_CLASSES = ",".join((
     TEST_CLASS + "#aHomeShowsPreflightStatusAndActions",
     TEST_CLASS + "#bConsentShowsTheDownloadSourcesAndCommand",
     TEST_CLASS + "#dMenuAndAboutShowThePackagedVersionAndRecipe",
-    TERMINAL_CLASS,
 ))
 REMOTE_FILES = "/sdcard/Android/data/" + PACKAGE + "/files"
 REMOTE_SHOTS = REMOTE_FILES + "/screenshots"
@@ -620,9 +618,9 @@ def main():
     parser.add_argument("--require-device", action="store_true",
                         help="treat a skip (no device, Termux or APK) as a failure")
     parser.add_argument("--skip-native", action="store_true",
-                        help="run only the native-free home, consent and result-"
-                             "terminal tests; the native install check is then a "
-                             "recorded follow-up")
+                        help="run only the native-free home, consent and About "
+                             "tests; the native install check is then a recorded "
+                             "follow-up")
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent.parent
@@ -677,8 +675,8 @@ def main():
                 + (" (native-free tests only)" if args.skip_native else ""))
             ok_flow, flow_output = instrument(
                 device,
-                UI_ONLY_CLASSES if args.skip_native else TEST_CLASS + "," + TERMINAL_CLASS,
-                "SetupFlowTest (Overview, consent and About) + TerminalPaneTest"
+                UI_ONLY_CLASSES if args.skip_native else TEST_CLASS,
+                "SetupFlowTest (native-free methods only)"
                 if args.skip_native else None,
                 run_tag=run_tag)
             expected_marks += test_count(flow_output)

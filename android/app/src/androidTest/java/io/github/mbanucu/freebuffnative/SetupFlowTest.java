@@ -123,14 +123,14 @@ public final class SetupFlowTest {
         assertNull("the Setup maintenance actions are not built on Tools",
                 device.findObject(By.res(FRAMEWORK + "setup_check")));
         assertNotNull("the Tools page explains diagnostics",
-                Scrolling.find(device, By.textContains("Diagnostics lists the recipe")));
+                Scrolling.find(device, By.textContains("Diagnostics lists the app, framework")));
         Scrolling.click(device, By.res(FRAMEWORK + "setup_diagnostics"));
         UiObject2 diagnostics = device.wait(Until.findObject(
                 By.textContains("Recipe: freebuff (freebuff)")), SHORT);
         assertNotNull("diagnostics opens with the Freebuff recipe", diagnostics);
         assertTrue("diagnostics lists the recipe capabilities",
                 diagnostics.getText().contains(
-                        "Capabilities: OPEN_AGENT, PURGE, DIAGNOSTICS"));
+                        "Capabilities: Open agent, Data purge, Diagnostics"));
         Scrolling.click(device, By.text(Pattern.compile("(?i)close")));
         assertTrue("diagnostics closes", device.wait(Until.gone(
                 By.textContains("Recipe: freebuff (freebuff)")), SHORT));
@@ -159,7 +159,8 @@ public final class SetupFlowTest {
         assertNotNull("the Freebuff release is named",
                 device.findObject(By.textContains("136 MB")));
 
-        UiObject2 preview = device.findObject(By.res(FRAMEWORK + "setup_consent_command"));
+        UiObject2 preview = Scrolling.find(
+                device, By.res(FRAMEWORK + "setup_consent_command"));
         assertNotNull("the consent shows the exact command", preview);
         assertEquals("the preview is the recipe's install command",
                 FreebuffAgent.INSTALL_COMMAND, preview.getText());
@@ -184,7 +185,7 @@ public final class SetupFlowTest {
         Scrolling.click(device, By.res(FRAMEWORK + "setup_check"));
         assertTrue("Termux returns and the result screen appears",
                 device.wait(Until.hasObject(By.text("Check freebuff")), LONG));
-        assertTrue("the status card shows the installed agent",
+        assertTrue("the merged Result card shows the installed agent",
                 device.wait(Until.hasObject(By.text("Installed")), LONG));
         assertNotNull("the package state is shown",
                 device.findObject(By.textContains("Package: installed")));
@@ -193,17 +194,16 @@ public final class SetupFlowTest {
         assertNotNull("the version is shown",
                 device.findObject(By.textContains("Version:")));
 
-        assertTrue("the result pane carries the check contract",
-                device.wait(Until.hasObject(
-                        By.textContains("SETUP_INSTALLED=true")), SHORT));
-        String report = TerminalPane.screenText();
-        assertNotNull("the pane is in the resumed activity", report);
-        assertTrue("the check reports the glibc runtime",
-                report.contains("SETUP_RUNTIME=glibc+shim"));
-        assertTrue("the result is a success",
-                device.hasObject(By.text("Finished successfully.")));
-        assertNotNull("the OUTPUT title carries the copy icon",
-                Scrolling.find(device, By.desc("Copy output")));
+        assertNotNull("the Result card is the check summary",
+                device.findObject(By.res(FRAMEWORK + "setup_status")));
+        assertNotNull("the result offers another check",
+                Scrolling.find(device, By.text("Check again")));
+        assertNull("a status-only check has no raw terminal",
+                device.findObject(By.res(FRAMEWORK + "setup_terminal")));
+        assertNull("a status-only check has no raw output",
+                device.findObject(By.text("Show raw output")));
+        assertNull("a status-only check has no copy action",
+                device.findObject(By.desc("Copy output")));
 
         assertTrue("the check stays in the app",
                 device.hasObject(By.pkg(PACKAGE)));
@@ -235,12 +235,13 @@ public final class SetupFlowTest {
                 ? info.getLongVersionCode() : info.versionCode;
         assertNotNull("the packaged app has a versionName", info.versionName);
         assertTrue("the packaged app has a versionCode", versionCode > 0);
-        String appVersion = info.versionName + " (" + versionCode + ")";
+        String footerVersion = info.versionName + " (" + versionCode + ")";
+        String aboutVersion = info.versionName + " · build " + versionCode;
         String appLabel = manager.getApplicationInfo(PACKAGE, 0)
                 .loadLabel(manager).toString();
         String frameworkVersion = context.getString(
                 io.github.mbanucu.R.string.setup_framework_version);
-        String footer = appLabel + "\nVersion " + appVersion
+        String footer = appLabel + "\nVersion " + footerVersion
                 + " · Framework " + frameworkVersion;
 
         Navigation.openMenu(device);
@@ -253,20 +254,22 @@ public final class SetupFlowTest {
         footerObject.click();
         Navigation.assertPage(device, "About");
         assertEquals("About shows the packaged app version",
-                appVersion, aboutField("setup_about_version"));
+                aboutVersion, aboutField("setup_about_version"));
         assertEquals("About shows the framework version",
                 frameworkVersion, aboutField("setup_about_framework"));
         assertEquals("About shows the packaged app label",
                 appLabel, aboutField("setup_about_app"));
         assertEquals("About shows the packaged package name",
                 PACKAGE, aboutField("setup_about_package"));
-        assertEquals("About names the Freebuff recipe",
-                "freebuff (freebuff)", aboutField("setup_about_recipe"));
+        assertEquals("About names the Freebuff agent",
+                "freebuff", aboutField("setup_about_recipe"));
+        assertNotNull("About labels the recipe as the agent",
+                Scrolling.find(device, By.text("AGENT")));
         assertEquals("About shows the Freebuff capabilities",
                 "Open agent, Data purge, Diagnostics",
                 aboutField("setup_about_capabilities"));
-        assertNotNull("About can copy the version info",
-                Scrolling.find(device, By.text("Copy version info")));
+        assertNotNull("About can copy the support info",
+                Scrolling.find(device, By.desc("Copy support info")));
         shot("06-about.png");
     }
 
