@@ -124,7 +124,7 @@ public final class TerminalPaneTest {
         String expected = TerminalPane.screenText();
         assertNotNull("the pane has result text", expected);
 
-        UiObject2 copy = Scrolling.find(device, By.text("Copy output"));
+        UiObject2 copy = Scrolling.find(device, By.desc("Copy output"));
         assertNotNull("the copy action is visible with the result", copy);
         copy.click();
         device.waitForIdle();

@@ -49,11 +49,11 @@ through RUN_COMMAND; it then reports the installer's own `--check` output.
 - Build: `gradle`, wrapper 9.9.2, AGP 9.5.2, build-tools 36.0.0, compileSdk 35,
   minSdk 24
 - The APK's direct dependencies are
-  `io.github.mbanucu:termux-setup-framework:0.3.2` (GPL-3.0-or-later), which
+  `io.github.mbanucu:termux-setup-framework:0.3.3` (GPL-3.0-or-later), which
   brings the Termux integration modules
   `io.github.mbanucu:termux-run-command:0.1.0` and
   `io.github.mbanucu:termux-result:0.1.0` (MIT) transitively, and
-  `io.github.mbanucu:android-accessible-terminal:0.3.3` (GPL-3.0-or-later),
+  `io.github.mbanucu:android-accessible-terminal:0.3.4` (GPL-3.0-or-later),
   all from Maven Central; AndroidX/UI Automator are androidTest only
 - INTERNET is loopback-only: it carries a running command's output back to the
   page over the framework's live-output socket; no remote host is contacted,
