@@ -102,8 +102,8 @@ transitively:
 
 | module | version | purpose |
 | --- | --- | --- |
-| `io.github.mbanucu:termux-setup-framework` | `0.3.2` | the `SetupAgent` recipe contract, the Overview/Setup/Tools/Help/About navigation shell, the About version block and contextual help, the consent/run/result/uninstall screens, the Termux preflight, the Termux-backed transport, the diagnostics dialog and the streamed-PTY result replay at the live grid width |
-| `io.github.mbanucu:android-accessible-terminal` | `0.3.3` | the read-only result terminal: scrollback, selection copy, accessibility rows, drag-to-scroll history, no IME |
+| `io.github.mbanucu:termux-setup-framework` | `0.3.3` | the `SetupAgent` recipe contract, the Overview/Setup/Tools/Help/About navigation shell, the About version block and contextual help, the consent/run/result/uninstall screens, the Termux preflight, the Termux-backed transport, the diagnostics dialog, the streamed-PTY result replay at the live grid width, and the content-fitted result page with the OUTPUT copy icon and menu |
+| `io.github.mbanucu:android-accessible-terminal` | `0.3.4` | the read-only result terminal: scrollback, selection copy, accessibility rows, drag-to-scroll history, no IME |
 
 The framework pins and brings `io.github.mbanucu:termux-run-command` and
 `io.github.mbanucu:termux-result` (`0.1.0`, MIT), extracted from

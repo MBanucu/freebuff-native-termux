@@ -202,14 +202,15 @@ public final class SetupFlowTest {
                 report.contains("SETUP_RUNTIME=glibc+shim"));
         assertTrue("the result is a success",
                 device.hasObject(By.text("Finished successfully.")));
-        assertNotNull("copy output", Scrolling.find(device, By.text("Copy output")));
+        assertNotNull("the OUTPUT title carries the copy icon",
+                Scrolling.find(device, By.desc("Copy output")));
 
         assertTrue("the check stays in the app",
                 device.hasObject(By.pkg(PACKAGE)));
         shot("03-check.png");
 
-        Scrolling.click(device, By.text("Done"));
-        assertTrue("Done returns to the Setup page",
+        device.pressBack();
+        assertTrue("Back returns to the Setup page",
                 device.wait(Until.hasObject(By.res(FRAMEWORK + "setup_page_title")
                         .text("Setup")), SHORT));
         assertNotNull("uninstall is available after the check",
