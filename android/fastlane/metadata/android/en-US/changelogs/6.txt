@@ -1,0 +1,7 @@
+Setup follows system dark mode, keeps the exact command in a scrollable card
+with its buttons in reach, and makes Back safer. A status-only check is one
+Result card with Check again, while install and uninstall keep the terminal.
+Overview's main action matches the installed state, Help expands in place,
+and wide screens use a centred column with an anchored menu.
+
+The app uses termux-setup-framework 0.3.4 and android-accessible-terminal 0.3.4.

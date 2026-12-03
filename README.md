@@ -36,7 +36,7 @@ upstream binary, on the Android kernel, with no proot and no ptrace.
 
 ## Android setup app
 
-The F-Droid companion app, `freebuff-termux-setup` (0.3.2), lives in `android/`. It
+The F-Droid companion app, `freebuff-termux-setup` (0.3.3), lives in `android/`. It
 draws the shared framework's Overview, Setup, Tools, Help and About destinations
 behind a hamburger menu; Setup holds the maintenance actions and the full
 readiness card, Tools holds diagnostics, and About plus the menu footer show the

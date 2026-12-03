@@ -2,10 +2,10 @@
 
 `io.github.mbanucu.freebuffnative.yml` is the metadata file for
 [fdroiddata](https://gitlab.com/fdroid/fdroiddata), F-Droid's app repository.
-The 0.3.2 metadata is prepared in this repository. The 0.3.1 release is
-published: `android-v0.3.1` points at
-`eb6ab522968cfb710ed92db9d897703daea486e7`, while the recipe still names the
-release-preparation squash `9035a7a052d3bbc040bf30a9d0a7b446db3e94a8`. The
+The 0.3.3 metadata is prepared in this repository. The 0.3.2 release is
+published: `android-v0.3.2` points at
+`2adf370c1acfeb02906a4490e939281f80a3f169`, while the recipe still names the
+release-preparation squash `f8da54f4e852a32ca37cd14f0ba936e9873a5908`. The
 0.2.0 submission,
 [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082), was closed
 by the maintainer under the three-month maintenance policy, so it is not being
@@ -73,9 +73,15 @@ this.
 
 ## State
 
-The 0.3.2 recipe is prepared here. Its `Builds` entry names the full hash of
+The 0.3.3 recipe is prepared here. Its `Builds` entry names the full hash of
 the release-preparation commit; after the pull request is squashed, a follow-up
 repoints it at the squashed `main` commit.
+
+The 0.3.2 release is published. `android-v0.3.2` points at
+`2adf370c1acfeb02906a4490e939281f80a3f169`; the recipe's `Builds` entry still
+names the release-preparation squash
+`f8da54f4e852a32ca37cd14f0ba936e9873a5908`, which carries the 0.3.2 app tree.
+The tag commit only repoints that build entry, so it does not change the app.
 
 The 0.3.1 release is published. `android-v0.3.1` points at
 `eb6ab522968cfb710ed92db9d897703daea486e7`; the recipe's `Builds` entry still
@@ -103,7 +109,7 @@ The app's toolchain was checked against a local `fdroid build` before the Maven
 Central dependencies were added: AGP 9.5.2, Gradle 9.9.2 and Build Tools 36.0.0
 built reproducibly from a clean SDK. That measurement predates the `0.1.0`
 Termux integration modules, so it does not cover the APK bytes of the current
-0.3.2 tree; the 0.2.0 submission pipeline built that earlier tree. See
+0.3.3 tree; the 0.2.0 submission pipeline built that earlier tree. See
 [../docs/fdroid-verification.md](../docs/fdroid-verification.md).
 
 ## What fdroiddata's CI insists on
@@ -131,7 +137,7 @@ glab api -X POST /projects/fdroid%2Ffdroiddata/merge_requests/<iid>/pipelines
 
 ## After it is merged
 
-- `fdroid build io.github.mbanucu.freebuffnative:5` reproduces the build locally.
+- `fdroid build io.github.mbanucu.freebuffnative:6` reproduces the build locally.
 - Bump `Builds`, `CurrentVersion` and `CurrentVersionCode` in the YAML together
   with the next `android-v*` tag, and replace `Builds.commit` with that tag's
   commit hash; that is the whole update.
@@ -142,15 +148,15 @@ glab api -X POST /projects/fdroid%2Ffdroiddata/merge_requests/<iid>/pipelines
   the `Builds` entry, and the fastlane changelog file must exist for that
   versionCode.
 - The tag must exist on GitHub and point at a commit that builds. The 0.2.0
-  release used `android-v0.2.0`; `android-v0.3.1` is the published tag for the
-  0.3.1 entry and points at `eb6ab522968cfb710ed92db9d897703daea486e7`, and
-  `android-v0.3.2` is created for the prepared 0.3.2 entry. Check
+  release used `android-v0.2.0`; `android-v0.3.2` is the published tag for the
+  0.3.2 entry and points at `2adf370c1acfeb02906a4490e939281f80a3f169`, and
+  `android-v0.3.3` is created for the prepared 0.3.3 entry. Check
   `git ls-remote --tags` before submitting.
 - `Builds.commit` must be a full 40-character commit hash, not the tag name:
   fdroiddata records the tree it reviewed, and a tag can move afterwards. For
-  0.3.1 it is the release-preparation squash
-  `9035a7a052d3bbc040bf30a9d0a7b446db3e94a8`; the tag commit
-  `eb6ab52…` only repoints that entry and leaves the app tree unchanged.
+  0.3.2 it is the release-preparation squash
+  `f8da54f4e852a32ca37cd14f0ba936e9873a5908`; the tag commit
+  `2adf370…` only repoints that entry and leaves the app tree unchanged.
   `bash test/android-test.sh` rejects a tag there.
 - `bash test/fdroid-metadata-test.sh` verifies the recipe's id, version, name,
   YAML shape and commit; `bash test/android-test.sh` verifies the rest of the
