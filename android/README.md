@@ -5,7 +5,7 @@ the only shape an F-Droid listing can take: a small app that
 detects Termux, explains the download, asks for consent, and hands one command
 to Termux through `RUN_COMMAND`.
 
-**Status: builds and runs; 0.3.2 is the current app version.** CI compiles the
+**Status: builds and runs; 0.3.3 is the current app version.** CI compiles the
 APK and the test APK; the instrumentation test has run on an aarch64 device
 against a real Termux, and the screenshots in `fastlane/` come from that run.
 Post-merge CI also runs the Overview/Setup/menu, consent, About-version, check
@@ -32,7 +32,17 @@ SHA-256 is
 and the `android` and `test` gates are green in runs
 [46998762211](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46998762211)
 and [46998761827](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46998761827).
-The 0.3.2 release is prepared in this tree; `android-v0.3.2`, signing and
+The 0.3.2 app was tagged `android-v0.3.2` at
+`2adf370c1acfeb02906a4490e939281f80a3f169` and
+[published](https://github.com/MBanucu/freebuff-native-termux/releases/tag/android-v0.3.2);
+the signed APK `freebuff-termux-setup-0.3.2.apk` has SHA-256
+`f924a5ff04bdc825ea2dac22757ccc51a3116f93ab295bcf8e4eb65cc1003156`; the signer
+SHA-256 is
+`20:17:19:fd:52:88:d5:c4:d4:95:be:08:6a:86:cf:9e:a7:de:ee:b1:04:da:46:45:93:8a:4a:12:f1:9d:b3:e6`,
+and the `android` and `test` gates are green in runs
+[47077853277](https://github.com/MBanucu/freebuff-native-termux/actions/runs/47077853277)
+and [47077853177](https://github.com/MBanucu/freebuff-native-termux/actions/runs/47077853177).
+The 0.3.3 release is prepared in this tree; `android-v0.3.3`, signing and
 publishing remain manual maintainer steps.
 A local `fdroid build` of the AGP 9.5.2 / Gradle 9.9.2 line passed
 ([docs/fdroid-verification.md](../docs/fdroid-verification.md)), but that
