@@ -2,7 +2,10 @@
 
 `io.github.mbanucu.freebuffnative.yml` is the metadata file for
 [fdroiddata](https://gitlab.com/fdroid/fdroiddata), F-Droid's app repository.
-The 0.3.1 metadata is prepared in this repository. The 0.2.0 submission,
+The 0.3.1 release is published: `android-v0.3.1` points at
+`eb6ab522968cfb710ed92db9d897703daea486e7`, while the recipe still names the
+release-preparation squash `9035a7a052d3bbc040bf30a9d0a7b446db3e94a8`. The
+0.2.0 submission,
 [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082), was closed
 by the maintainer under the three-month maintenance policy, so it is not being
 resubmitted.
@@ -69,9 +72,11 @@ this.
 
 ## State
 
-The 0.3.1 recipe is prepared here. Its `Builds` entry names the full hash of
-the release-preparation commit; after the pull request is squashed, a follow-up
-repoints it at the squashed `main` commit.
+The 0.3.1 release is published. `android-v0.3.1` points at
+`eb6ab522968cfb710ed92db9d897703daea486e7`; the recipe's `Builds` entry still
+names the release-preparation squash
+`9035a7a052d3bbc040bf30a9d0a7b446db3e94a8`, which carries the 0.3.1 app tree.
+The tag commit only repoints that build entry, so it does not change the app.
 
 The 0.2.0 recipe was submitted as
 [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) on
@@ -132,11 +137,14 @@ glab api -X POST /projects/fdroid%2Ffdroiddata/merge_requests/<iid>/pipelines
   the `Builds` entry, and the fastlane changelog file must exist for that
   versionCode.
 - The tag must exist on GitHub and point at a commit that builds. The 0.2.0
-  release used `android-v0.2.0`; `android-v0.3.1` is the tag the maintainer
-  creates for the prepared 0.3.1 entry. Check `git ls-remote --tags` before
-  submitting.
-- `Builds.commit` must be that tag's full 40-character commit hash, not the tag
-  name: fdroiddata records the tree it reviewed, and a tag can move afterwards.
+  release used `android-v0.2.0`; `android-v0.3.1` is the published tag for the
+  0.3.1 entry and points at `eb6ab522968cfb710ed92db9d897703daea486e7`. Check
+  `git ls-remote --tags` before submitting.
+- `Builds.commit` must be a full 40-character commit hash, not the tag name:
+  fdroiddata records the tree it reviewed, and a tag can move afterwards. For
+  0.3.1 it is the release-preparation squash
+  `9035a7a052d3bbc040bf30a9d0a7b446db3e94a8`; the tag commit
+  `eb6ab52…` only repoints that entry and leaves the app tree unchanged.
   `bash test/android-test.sh` rejects a tag there.
 - `bash test/fdroid-metadata-test.sh` verifies the recipe's id, version, name,
   YAML shape and commit; `bash test/android-test.sh` verifies the rest of the
