@@ -42,8 +42,19 @@ SHA-256 is
 and the `android` and `test` gates are green in runs
 [47077853277](https://github.com/MBanucu/freebuff-native-termux/actions/runs/47077853277)
 and [47077853177](https://github.com/MBanucu/freebuff-native-termux/actions/runs/47077853177).
-The 0.3.3 release is prepared in this tree; `android-v0.3.3`, signing and
-publishing remain manual maintainer steps.
+The 0.3.3 app was tagged `android-v0.3.3` at
+`3ff448206bcbc32516008a3268f7f3693823ab41` and
+[published](https://github.com/MBanucu/freebuff-native-termux/releases/tag/android-v0.3.3);
+the signed APK `freebuff-termux-setup-0.3.3.apk` has SHA-256
+`620ee0ec53e9215b37c65f1d8db2fa165f9725081fe02b89ec3a20d31005f79f`; the signer
+SHA-256 is
+`20:17:19:fd:52:88:d5:c4:d4:95:be:08:6a:86:cf:9e:a7:de:ee:b1:04:da:46:45:93:8a:4a:12:f1:9d:b3:e6`,
+and the `android` and `test` gates are green in runs
+[47188916065](https://github.com/MBanucu/freebuff-native-termux/actions/runs/47188916065)
+and [47188915670](https://github.com/MBanucu/freebuff-native-termux/actions/runs/47188915670).
+The 0.3.3 release is published; the recipe's `Builds` entry names the
+release-preparation squash `7ff1e11efad2de21b5b0da344a3387446e18cb26`, and the
+tag commit only repoints that entry.
 A local `fdroid build` of the AGP 9.5.2 / Gradle 9.9.2 line passed
 ([docs/fdroid-verification.md](../docs/fdroid-verification.md)), but that
 measurement predates the Maven Central dependency described below, so it is not
