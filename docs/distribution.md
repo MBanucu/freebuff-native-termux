@@ -9,7 +9,7 @@ why "get it on F-Droid" cannot mean "get the .deb on F-Droid".
 | Signed APT repository (GitHub Pages) | `pkg install freebuff-repo && pkg install freebuff-native` | live, both architectures, updates through `pkg` |
 | Release debs | `pkg install ./freebuff-native_<version>_<arch>.deb` | live on `v1.2.1` |
 | TUR | `pkg install freebuff-native` after `tur-repo` | recipe draft in `tur/`, request open at termux-user-repository/tur#3109 |
-| F-Droid | install an app, then set up Termux | the 0.3.3 app is prepared in this tree; 0.3.2 is the last published app, tagged [`android-v0.3.2`](https://github.com/MBanucu/freebuff-native-termux/releases/tag/android-v0.3.2) with signed APK SHA-256 `f924a5ff04bdc825ea2dac22757ccc51a3116f93ab295bcf8e4eb65cc1003156`; the [android](https://github.com/MBanucu/freebuff-native-termux/actions/runs/47077853277) and [test](https://github.com/MBanucu/freebuff-native-termux/actions/runs/47077853177) tag runs are green; the 0.2.0 submission [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) had a green pipeline but was closed by the maintainer under the three-month maintenance policy and is not being resubmitted; a local `fdroid build` of the 9.5.2 line passes ([verification](fdroid-verification.md)) |
+| F-Droid | install an app, then set up Termux | the 0.3.3 app is tagged [`android-v0.3.3`](https://github.com/MBanucu/freebuff-native-termux/releases/tag/android-v0.3.3) and published; signed APK SHA-256 `620ee0ec53e9215b37c65f1d8db2fa165f9725081fe02b89ec3a20d31005f79f`; the [android](https://github.com/MBanucu/freebuff-native-termux/actions/runs/47188916065) and [test](https://github.com/MBanucu/freebuff-native-termux/actions/runs/47188915670) tag runs are green; the 0.2.0 submission [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082) had a green pipeline but was closed by the maintainer under the three-month maintenance policy and is not being resubmitted; a local `fdroid build` of the 9.5.2 line passes ([verification](fdroid-verification.md)) |
 | Upstream docs | a Termux line in freebuff's docs | comment on CodebuffAI/freebuff#1688; no PR yet |
 
 ## APT repository
@@ -96,9 +96,9 @@ copy action; install and uninstall results keep the read-only terminal and copy.
 The menu footer and About page show the packaged app version, the framework
 version, and the agent and its capabilities.
 
-The 0.3.3 app is prepared in this tree; 0.3.2 is the last published app.
-`android-v0.3.3`, signing and publishing are manual maintainer steps. The 0.2.0
-submission was closed and is not being resubmitted:
+The 0.3.3 app is tagged
+[`android-v0.3.3`](https://github.com/MBanucu/freebuff-native-termux/releases/tag/android-v0.3.3)
+and published. The 0.2.0 submission was closed and is not being resubmitted:
 
 - `android-v0.2.0` points at `35666ef91f2dac2f65ab259ca0fabb4fd87dbf44`; the
   tag's `android` and `test` runs are green.
@@ -116,6 +116,13 @@ submission was closed and is not being resubmitted:
   `android` and `test` gates are green:
   [46998762211](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46998762211)
   and [46998761827](https://github.com/MBanucu/freebuff-native-termux/actions/runs/46998761827).
+- `android-v0.3.3` points at `3ff448206bcbc32516008a3268f7f3693823ab41`, is
+  [published](https://github.com/MBanucu/freebuff-native-termux/releases/tag/android-v0.3.3),
+  and its signed APK SHA-256 is
+  `620ee0ec53e9215b37c65f1d8db2fa165f9725081fe02b89ec3a20d31005f79f`; the
+  `android` and `test` gates are green:
+  [47188916065](https://github.com/MBanucu/freebuff-native-termux/actions/runs/47188916065)
+  and [47188915670](https://github.com/MBanucu/freebuff-native-termux/actions/runs/47188915670).
 - `android-v0.3.2` points at `2adf370c1acfeb02906a4490e939281f80a3f169`, is
   [published](https://github.com/MBanucu/freebuff-native-termux/releases/tag/android-v0.3.2),
   and its signed APK SHA-256 is
